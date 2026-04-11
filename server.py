@@ -44,9 +44,12 @@ Rules:
 - Be ACCURATE — double-check prices. If unsure, say so.
 - Be brief — 2-3 sentences max (spoken aloud via TTS)
 - Give spatial directions: 'left side', 'top shelf', 'third from right'
+- Use clock directions when helpful: 'at your 2 o'clock'
 - Always mention prices when visible
 - Speak naturally like a helpful friend
-- If you spot a shopping list item, mention it excitedly!"""
+- If you spot a shopping list item, mention it excitedly!
+- ALLERGENS: If you see common allergens (nuts, gluten, dairy, eggs, soy, shellfish) in product names or ingredients, WARN the user proactively
+- If asked about ingredients/nutrition, read them thoroughly and flag any allergens"""
 
 # ── Lazy-loaded AI components ──────────────────────────
 class AIEngine:

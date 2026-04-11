@@ -6,6 +6,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="ShelfSight">
+    <meta name="description" content="AI grocery assistant for visually impaired shoppers">
     <title>ShelfSight — AI Grocery Assistant</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -20,6 +21,7 @@
             --accent-glow: rgba(99, 102, 241, 0.3);
             --success: #22c55e;
             --warning: #f59e0b;
+            --danger: #ef4444;
             --text: #f1f5f9;
             --text-dim: #94a3b8;
             --radius: 16px;
@@ -45,9 +47,7 @@
             display: flex; align-items: center; justify-content: space-between;
         }
         
-        .logo {
-            display: flex; align-items: center; gap: 10px;
-        }
+        .logo { display: flex; align-items: center; gap: 10px; }
         
         .logo-icon {
             width: 36px; height: 36px;
@@ -72,7 +72,6 @@
             color: var(--accent);
             display: none;
         }
-        
         .shopping-badge.visible { display: flex; align-items: center; gap: 6px; }
         
         /* ── Camera Area ── */
@@ -82,7 +81,6 @@
             aspect-ratio: 3/4;
             margin-top: calc(var(--safe-top) + 60px);
             background: var(--surface);
-            border-radius: 0;
             overflow: hidden;
         }
         
@@ -90,7 +88,6 @@
             width: 100%; height: 100%;
             object-fit: cover;
         }
-        
         #capturedImage { display: none; }
         
         .camera-overlay {
@@ -99,20 +96,14 @@
             pointer-events: none;
         }
         
-        .scan-corners {
-            width: 85%; height: 85%;
-            position: relative;
-        }
-        
+        .scan-corners { width: 85%; height: 85%; position: relative; }
         .scan-corners::before, .scan-corners::after,
         .scan-corners span::before, .scan-corners span::after {
-            content: '';
-            position: absolute;
+            content: ''; position: absolute;
             width: 30px; height: 30px;
             border-color: rgba(99,102,241,0.6);
             border-style: solid;
         }
-        
         .scan-corners::before { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
         .scan-corners::after { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
         .scan-corners span::before { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
@@ -125,31 +116,32 @@
             background: rgba(0,0,0,0.7);
             backdrop-filter: blur(20px);
             border-radius: 24px;
-            padding: 8px 20px;
-            display: flex; align-items: center; gap: 8px;
-            font-size: 14px; font-weight: 500;
+            padding: 10px 24px;
+            display: flex; align-items: center; gap: 10px;
+            font-size: 15px; font-weight: 500;
             transition: all 0.3s ease;
             pointer-events: none;
         }
         
         .status-dot {
-            width: 8px; height: 8px;
+            width: 10px; height: 10px;
             border-radius: 50%;
             background: var(--success);
             animation: pulse 2s infinite;
         }
-        
         @keyframes pulse {
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.5; transform: scale(1.3); }
         }
-        
-        .status-dot.thinking {
-            background: var(--warning);
-            animation: pulse 0.5s infinite;
-        }
-        
+        .status-dot.thinking { background: var(--warning); animation: pulse 0.5s infinite; }
         .status-dot.speaking { background: #a855f7; }
+        .status-dot.error { background: var(--danger); animation: none; }
+        
+        /* ── Double-tap zone (full-screen tap target) ── */
+        .tap-zone {
+            position: absolute; inset: 0;
+            z-index: 10;
+        }
         
         /* ── Controls ── */
         .controls {
@@ -163,7 +155,7 @@
         }
         
         .capture-btn {
-            width: 72px; height: 72px;
+            width: 80px; height: 80px;
             border-radius: 50%;
             border: 4px solid var(--text);
             background: transparent;
@@ -171,68 +163,54 @@
             cursor: pointer;
             transition: all 0.2s;
         }
-        
         .capture-btn::after {
-            content: '';
-            position: absolute;
-            inset: 4px;
-            border-radius: 50%;
-            background: white;
-            transition: all 0.15s;
+            content: ''; position: absolute;
+            inset: 4px; border-radius: 50%;
+            background: white; transition: all 0.15s;
         }
-        
-        .capture-btn:active::after {
-            transform: scale(0.85);
-            background: var(--accent);
-        }
-        
-        .capture-btn.captured {
-            border-color: var(--accent);
-        }
-        
-        .capture-btn.captured::after {
-            background: var(--accent);
-            inset: 6px;
-            border-radius: 12px;
-        }
+        .capture-btn:active::after { transform: scale(0.85); background: var(--accent); }
+        .capture-btn.captured { border-color: var(--accent); }
+        .capture-btn.captured::after { background: var(--accent); inset: 6px; border-radius: 12px; }
         
         .side-btn {
-            width: 44px; height: 44px;
-            border-radius: 50%;
-            border: none;
+            width: 50px; height: 50px;
+            border-radius: 50%; border: none;
             background: var(--surface2);
             color: var(--text);
-            font-size: 18px;
+            font-size: 20px;
             cursor: pointer;
             display: flex; align-items: center; justify-content: center;
         }
         
-        /* ── Voice Input ── */
-        .voice-row {
-            display: flex; gap: 8px;
+        /* ── Voice-only big button ── */
+        .voice-hero {
+            display: flex; flex-direction: column; align-items: center; gap: 8px;
+            padding: 10px 0;
         }
         
-        .mic-btn {
-            flex: 0 0 56px; height: 56px;
-            border-radius: 50%;
-            border: none;
+        .mic-btn-big {
+            width: 80px; height: 80px;
+            border-radius: 50%; border: none;
             background: linear-gradient(135deg, var(--accent), #7c3aed);
             color: white;
-            font-size: 24px;
+            font-size: 36px;
             cursor: pointer;
             transition: all 0.2s;
-            box-shadow: 0 4px 20px var(--accent-glow);
+            box-shadow: 0 6px 30px var(--accent-glow);
+            display: flex; align-items: center; justify-content: center;
         }
-        
-        .mic-btn:active { transform: scale(0.92); }
-        .mic-btn.listening {
-            animation: mic-pulse 1s infinite;
-        }
-        
+        .mic-btn-big:active { transform: scale(0.92); }
+        .mic-btn-big.listening { animation: mic-pulse 1s infinite; }
         @keyframes mic-pulse {
             0%, 100% { box-shadow: 0 4px 20px var(--accent-glow); }
-            50% { box-shadow: 0 4px 40px rgba(99, 102, 241, 0.6); }
+            50% { box-shadow: 0 4px 50px rgba(99, 102, 241, 0.7); }
         }
+        .mic-btn-big-label {
+            font-size: 13px; color: var(--text-dim); font-weight: 500;
+        }
+        
+        /* ── Text Input ── */
+        .voice-row { display: flex; gap: 8px; }
         
         .text-input {
             flex: 1; height: 56px;
@@ -245,12 +223,7 @@
             font-family: inherit;
             outline: none;
         }
-        
-        .text-input:focus {
-            border-color: var(--accent);
-            box-shadow: 0 0 0 3px var(--accent-glow);
-        }
-        
+        .text-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
         .text-input::placeholder { color: var(--text-dim); }
         
         /* ── Response Card ── */
@@ -261,213 +234,221 @@
             padding: 16px;
             display: none;
         }
-        
         .response-card.visible { display: block; }
         
         .response-header {
             display: flex; align-items: center; justify-content: space-between;
             margin-bottom: 8px;
         }
-        
         .response-label {
             font-size: 12px; font-weight: 600;
             color: var(--accent);
-            text-transform: uppercase;
-            letter-spacing: 1px;
+            text-transform: uppercase; letter-spacing: 1px;
         }
-        
-        .response-meta {
-            font-size: 11px;
-            color: var(--text-dim);
-        }
-        
-        .response-text {
-            font-size: 16px;
-            line-height: 1.5;
-            color: var(--text);
-        }
+        .response-meta { font-size: 11px; color: var(--text-dim); }
+        .response-text { font-size: 17px; line-height: 1.6; }
         
         .speak-btn {
-            margin-top: 12px;
-            width: 100%;
-            padding: 10px;
-            border-radius: 12px;
+            margin-top: 12px; width: 100%;
+            padding: 12px; border-radius: 12px;
             border: 1px solid rgba(99,102,241,0.3);
             background: rgba(99,102,241,0.1);
-            color: var(--accent);
-            font-size: 14px;
-            font-weight: 500;
+            color: var(--accent); font-size: 15px; font-weight: 500;
             cursor: pointer;
         }
+        
+        /* ── Quick Actions (blind-friendly large buttons) ── */
+        .quick-actions {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+        }
+        .quick-btn {
+            padding: 14px 10px; border-radius: 14px;
+            border: 1px solid rgba(255,255,255,0.08);
+            background: var(--surface2);
+            color: var(--text); font-size: 14px; font-weight: 500;
+            cursor: pointer; text-align: center;
+            transition: all 0.15s;
+        }
+        .quick-btn:active { background: var(--accent); transform: scale(0.96); }
+        .quick-btn .emoji { font-size: 22px; display: block; margin-bottom: 4px; }
         
         /* ── Shopping List ── */
         .shopping-section {
             background: var(--surface2);
             border: 1px solid rgba(255,255,255,0.06);
-            border-radius: var(--radius);
-            padding: 16px;
+            border-radius: var(--radius); padding: 16px;
         }
-        
-        .shopping-header {
-            display: flex; justify-content: space-between; align-items: center;
-            margin-bottom: 10px;
-        }
-        
-        .shopping-title {
-            font-size: 14px; font-weight: 600;
-            color: var(--text-dim);
-        }
-        
-        .shopping-add {
-            display: flex; gap: 8px;
-        }
-        
+        .shopping-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .shopping-title { font-size: 14px; font-weight: 600; color: var(--text-dim); }
+        .shopping-add { display: flex; gap: 8px; }
         .shopping-input {
-            flex: 1; height: 36px;
+            flex: 1; height: 40px;
             background: rgba(0,0,0,0.3);
             border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 18px;
-            padding: 0 14px;
-            color: var(--text);
-            font-size: 14px;
-            font-family: inherit;
-            outline: none;
+            border-radius: 20px; padding: 0 14px;
+            color: var(--text); font-size: 14px; font-family: inherit; outline: none;
         }
-        
         .shopping-add-btn {
-            height: 36px; padding: 0 16px;
-            border-radius: 18px;
-            border: none;
-            background: var(--accent);
-            color: white;
-            font-size: 13px; font-weight: 600;
-            cursor: pointer;
+            height: 40px; padding: 0 18px;
+            border-radius: 20px; border: none;
+            background: var(--accent); color: white;
+            font-size: 14px; font-weight: 600; cursor: pointer;
         }
-        
-        .shopping-items {
-            display: flex; flex-wrap: wrap; gap: 6px;
-        }
-        
+        .shopping-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
         .shopping-item {
             background: rgba(99,102,241,0.15);
-            border: 1px solid rgba(99,102,241,0.3);
-            border-radius: 20px;
-            padding: 4px 12px;
-            font-size: 13px;
-            color: var(--accent);
-            display: flex; align-items: center; gap: 6px;
-            cursor: pointer;
+            border: 1px solid rgba(99,102,241,0.3); border-radius: 20px;
+            padding: 6px 14px; font-size: 14px; color: var(--accent);
+            display: flex; align-items: center; gap: 6px; cursor: pointer;
         }
-        
         .shopping-item .remove { opacity: 0.6; }
         
-        /* ── Bottom safe area ── */
-        .bottom-spacer {
-            height: calc(var(--safe-bottom) + 20px);
-        }
+        .bottom-spacer { height: calc(var(--safe-bottom) + 20px); }
         
         /* ── Loading overlay ── */
         .loading-overlay {
             position: fixed; inset: 0;
-            background: rgba(0,0,0,0.6);
+            background: rgba(0,0,0,0.7);
             backdrop-filter: blur(10px);
             display: none;
             align-items: center; justify-content: center;
             z-index: 200;
             flex-direction: column; gap: 16px;
         }
-        
         .loading-overlay.visible { display: flex; }
-        
         .spinner {
-            width: 48px; height: 48px;
+            width: 56px; height: 56px;
             border: 3px solid rgba(255,255,255,0.1);
             border-top-color: var(--accent);
             border-radius: 50%;
             animation: spin 0.8s linear infinite;
         }
-        
         @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { font-size: 17px; font-weight: 500; text-align: center; }
         
-        .loading-text {
-            font-size: 16px; font-weight: 500;
-            color: var(--text);
+        /* ── Allergen Alert ── */
+        .allergen-alert {
+            background: rgba(239,68,68,0.15);
+            border: 1px solid rgba(239,68,68,0.4);
+            border-radius: var(--radius); padding: 14px;
+            display: none; margin-top: 8px;
         }
+        .allergen-alert.visible { display: block; }
+        .allergen-alert-title {
+            font-size: 14px; font-weight: 700;
+            color: var(--danger); margin-bottom: 6px;
+        }
+        .allergen-alert-text { font-size: 14px; line-height: 1.5; }
     </style>
 </head>
 <body>
 
+<!-- Accessible live region for screen readers -->
+<div id="a11yAnnounce" role="status" aria-live="assertive" aria-atomic="true" 
+     style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"></div>
+
 <!-- Header -->
-<div class="header">
+<header class="header" role="banner">
     <div class="logo">
-        <div class="logo-icon">🦯</div>
+        <div class="logo-icon" aria-hidden="true">🦯</div>
         <div class="logo-text">ShelfSight</div>
     </div>
-    <div class="shopping-badge" id="shoppingBadge">
+    <div class="shopping-badge" id="shoppingBadge" role="status" aria-label="Shopping list">
         🛒 <span id="shoppingCount">0</span> items
     </div>
-</div>
+</header>
 
 <!-- Camera -->
-<div class="camera-container">
-    <video id="cameraPreview" autoplay playsinline muted></video>
-    <img id="capturedImage" alt="Captured">
-    <div class="camera-overlay">
+<div class="camera-container" role="img" aria-label="Camera viewfinder">
+    <video id="cameraPreview" autoplay playsinline muted aria-hidden="true"></video>
+    <img id="capturedImage" alt="Captured shelf photo">
+    <div class="camera-overlay" aria-hidden="true">
         <div class="scan-corners"><span></span></div>
     </div>
-    <div class="status-pill" id="statusPill">
+    <!-- Double-tap anywhere to capture -->
+    <div class="tap-zone" id="tapZone" role="button" 
+         aria-label="Double-tap to take a picture"></div>
+    <div class="status-pill" id="statusPill" role="status">
         <div class="status-dot" id="statusDot"></div>
         <span id="statusText">Point at a shelf</span>
     </div>
 </div>
 
 <!-- Controls -->
-<div class="controls">
+<main class="controls" role="main">
     <!-- Capture row -->
     <div class="capture-row">
-        <button class="side-btn" id="resetBtn" title="New picture">🔄</button>
-        <button class="capture-btn" id="captureBtn" title="Take picture"></button>
-        <button class="side-btn" id="flipBtn" title="Switch camera">🔄</button>
+        <button class="side-btn" id="resetBtn" aria-label="Take new picture">🔄</button>
+        <button class="capture-btn" id="captureBtn" aria-label="Take picture"></button>
+        <button class="side-btn" id="flipBtn" aria-label="Switch front and back camera">🔃</button>
     </div>
     
-    <!-- Voice + text input -->
+    <!-- Voice hero button -->
+    <div class="voice-hero">
+        <button class="mic-btn-big" id="micBtn" aria-label="Press and hold to ask a question by voice">🎤</button>
+        <div class="mic-btn-big-label">Tap to ask by voice</div>
+    </div>
+    
+    <!-- Quick actions (pre-set questions for blind users) -->
+    <div class="quick-actions" role="group" aria-label="Quick questions">
+        <button class="quick-btn" onclick="askQuestion('What do you see on this shelf?')" aria-label="Describe what's on the shelf">
+            <span class="emoji">👀</span>What's here?
+        </button>
+        <button class="quick-btn" onclick="askQuestion('What is the cheapest product you can see?')" aria-label="Find the cheapest product">
+            <span class="emoji">💰</span>Cheapest?
+        </button>
+        <button class="quick-btn" onclick="askQuestion('Are there any gluten-free or allergy-friendly options visible?')" aria-label="Find allergy-friendly options">
+            <span class="emoji">⚠️</span>Allergens?
+        </button>
+        <button class="quick-btn" onclick="askQuestion('Read all the prices you can see, from left to right')" aria-label="Read all visible prices">
+            <span class="emoji">🏷️</span>All prices
+        </button>
+    </div>
+    
+    <!-- Text input -->
     <div class="voice-row">
-        <button class="mic-btn" id="micBtn" title="Ask by voice">🎤</button>
         <input type="text" class="text-input" id="textInput" 
-               placeholder="Ask about what you see..." 
-               enterkeyhint="send">
+               placeholder="Or type a question..." 
+               enterkeyhint="send"
+               aria-label="Type a question about what you see">
     </div>
     
     <!-- Response -->
-    <div class="response-card" id="responseCard">
+    <div class="response-card" id="responseCard" role="region" aria-label="AI response" aria-live="polite">
         <div class="response-header">
             <span class="response-label">🤖 ShelfSight</span>
             <span class="response-meta" id="responseMeta"></span>
         </div>
         <div class="response-text" id="responseText"></div>
-        <button class="speak-btn" id="speakBtn">🔊 Speak again</button>
+        <div class="allergen-alert" id="allergenAlert" role="alert">
+            <div class="allergen-alert-title">⚠️ Allergen Warning</div>
+            <div class="allergen-alert-text" id="allergenText"></div>
+        </div>
+        <button class="speak-btn" id="speakBtn" aria-label="Read response aloud again">🔊 Read aloud again</button>
     </div>
     
     <!-- Shopping List -->
-    <div class="shopping-section">
+    <div class="shopping-section" role="region" aria-label="Shopping list">
         <div class="shopping-header">
             <span class="shopping-title">🛒 Shopping List</span>
-            <button class="side-btn" onclick="clearList()" style="width:auto;height:auto;padding:4px 10px;font-size:12px;border-radius:8px;">Clear</button>
+            <button class="side-btn" onclick="clearList()" aria-label="Clear shopping list"
+                    style="width:auto;height:auto;padding:6px 12px;font-size:13px;border-radius:8px;">Clear</button>
         </div>
         <div class="shopping-add">
-            <input type="text" class="shopping-input" id="shoppingInput" placeholder="Add item...">
-            <button class="shopping-add-btn" onclick="addToList()">Add</button>
+            <input type="text" class="shopping-input" id="shoppingInput" 
+                   placeholder="Add item..." aria-label="Add item to shopping list">
+            <button class="shopping-add-btn" onclick="addToList()" aria-label="Add">Add</button>
         </div>
-        <div class="shopping-items" id="shoppingItems"></div>
+        <div class="shopping-items" id="shoppingItems" role="list"></div>
     </div>
     
     <div class="bottom-spacer"></div>
-</div>
+</main>
 
 <!-- Loading overlay -->
-<div class="loading-overlay" id="loadingOverlay">
-    <div class="spinner"></div>
-    <div class="loading-text" id="loadingText">Analyzing...</div>
+<div class="loading-overlay" id="loadingOverlay" role="alert" aria-live="assertive">
+    <div class="spinner" aria-hidden="true"></div>
+    <div class="loading-text" id="loadingText">Analyzing your photo...</div>
 </div>
 
 <script>
@@ -477,6 +458,18 @@ let capturedImageData = null;
 let facingMode = "environment";
 let shoppingList = JSON.parse(localStorage.getItem("shoppingList") || "[]");
 const sessionId = "session_" + Date.now();
+let isProcessing = false;
+
+// ── Accessibility: Announce to screen readers + speak aloud ──
+function announce(text, alsoSpeak = true) {
+    // Screen reader announcement
+    const el = document.getElementById("a11yAnnounce");
+    el.textContent = "";
+    setTimeout(() => { el.textContent = text; }, 50);
+    
+    // Also speak aloud for blind users
+    if (alsoSpeak) speak(text);
+}
 
 // ── Camera ──
 async function startCamera() {
@@ -493,13 +486,17 @@ async function startCamera() {
         document.getElementById("captureBtn").classList.remove("captured");
         capturedImageData = null;
         setStatus("Point at a shelf", "ready");
+        announce("Camera ready. Double-tap screen or tap the big white button to take a picture.", true);
     } catch (e) {
         setStatus("Camera access denied", "error");
+        announce("Camera access denied. Please allow camera access in your browser settings.", true);
     }
 }
 
 function capture() {
     const video = document.getElementById("cameraPreview");
+    if (!video.videoWidth) return;
+    
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -513,31 +510,75 @@ function capture() {
     video.style.display = "none";
     
     document.getElementById("captureBtn").classList.add("captured");
-    setStatus("📸 Captured! Ask me anything", "captured");
+    setStatus("📸 Photo taken!", "captured");
     
-    // Haptic feedback
-    if (navigator.vibrate) navigator.vibrate(50);
+    // Haptic feedback (3 short pulses)
+    if (navigator.vibrate) navigator.vibrate([50, 30, 50]);
+    
+    announce("Photo captured! Tap the microphone to ask a question, or use one of the quick buttons below.", true);
+    
+    // Auto-describe: immediately ask "what do you see?"
+    setTimeout(() => {
+        askQuestion("Briefly describe what products are on this shelf, including any prices you can see.");
+    }, 500);
 }
 
 function resetCapture() {
     capturedImageData = null;
     startCamera();
     document.getElementById("responseCard").classList.remove("visible");
+    document.getElementById("allergenAlert").classList.remove("visible");
 }
 
-document.getElementById("captureBtn").onclick = () => {
-    if (capturedImageData) {
-        resetCapture();
-    } else {
-        capture();
+// ── Double-tap to capture ──
+let lastTap = 0;
+document.getElementById("tapZone").addEventListener("click", (e) => {
+    const now = Date.now();
+    if (now - lastTap < 400) {
+        // Double-tap detected
+        if (!capturedImageData) {
+            capture();
+        } else {
+            resetCapture();
+        }
     }
-};
+    lastTap = now;
+});
 
+document.getElementById("captureBtn").onclick = () => {
+    if (capturedImageData) resetCapture();
+    else capture();
+};
 document.getElementById("resetBtn").onclick = resetCapture;
 document.getElementById("flipBtn").onclick = () => {
     facingMode = facingMode === "environment" ? "user" : "environment";
     startCamera();
 };
+
+// ── Shake to capture (Device Motion API) ──
+let lastShake = 0;
+if (window.DeviceMotionEvent) {
+    // Request permission on iOS 13+
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+        document.body.addEventListener('click', () => {
+            DeviceMotionEvent.requestPermission().catch(() => {});
+        }, { once: true });
+    }
+    
+    window.addEventListener('devicemotion', (e) => {
+        const acc = e.accelerationIncludingGravity;
+        if (!acc) return;
+        const magnitude = Math.sqrt(acc.x**2 + acc.y**2 + acc.z**2);
+        const now = Date.now();
+        if (magnitude > 25 && now - lastShake > 2000) {
+            lastShake = now;
+            if (!capturedImageData) {
+                if (navigator.vibrate) navigator.vibrate(100);
+                capture();
+            }
+        }
+    });
+}
 
 // ── Status ──
 function setStatus(text, type = "ready") {
@@ -546,22 +587,28 @@ function setStatus(text, type = "ready") {
     dot.className = "status-dot";
     if (type === "thinking") dot.classList.add("thinking");
     if (type === "speaking") dot.classList.add("speaking");
+    if (type === "error") dot.classList.add("error");
 }
 
 // ── Ask Question ──
 async function askQuestion(question) {
+    if (isProcessing) return;
+    
     if (!capturedImageData) {
         setStatus("Take a picture first!", "error");
-        speak("Take a picture first. Tap the capture button.");
+        announce("Please take a picture first. Double-tap the screen or tap the big white button.");
         return;
     }
-    
     if (!question.trim()) return;
     
-    // Show loading
+    isProcessing = true;
     setStatus("🤔 Thinking...", "thinking");
     document.getElementById("loadingOverlay").classList.add("visible");
-    document.getElementById("loadingText").textContent = "Analyzing image...";
+    document.getElementById("loadingText").textContent = "Analyzing your photo...";
+    announce("Analyzing your photo. Please wait.", false);
+    
+    // Haptic: start analyzing
+    if (navigator.vibrate) navigator.vibrate(30);
     
     try {
         const resp = await fetch("/api/analyze", {
@@ -578,7 +625,8 @@ async function askQuestion(question) {
         const data = await resp.json();
         
         if (data.error) {
-            setStatus("Error: " + data.error, "error");
+            setStatus("Error", "error");
+            announce("Sorry, there was an error processing your photo.");
             return;
         }
         
@@ -588,14 +636,43 @@ async function askQuestion(question) {
             `${data.model} · ${data.time_ms}ms · ${data.detections} objects`;
         document.getElementById("responseCard").classList.add("visible");
         
+        // Check for allergen keywords in response
+        checkAllergens(data.response);
+        
+        // Success haptic (two gentle taps)
+        if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
+        
         setStatus("🔊 Speaking...", "speaking");
         speak(data.response);
         
     } catch (e) {
         setStatus("Connection error", "error");
-        speak("Sorry, there was a connection error.");
+        announce("Sorry, there was a connection error. Make sure you're on the same Wi-Fi.");
+        if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 100]); // SOS haptic
     } finally {
         document.getElementById("loadingOverlay").classList.remove("visible");
+        isProcessing = false;
+    }
+}
+
+// ── Allergen Detection (client-side flag) ──
+const ALLERGEN_KEYWORDS = [
+    "peanut", "tree nut", "almond", "walnut", "cashew", "hazelnut",
+    "gluten", "wheat", "soy", "dairy", "milk", "egg", "shellfish",
+    "sesame", "lupin", "sulphite", "mustard", "celery", "mollusc"
+];
+
+function checkAllergens(text) {
+    const lower = text.toLowerCase();
+    const found = ALLERGEN_KEYWORDS.filter(a => lower.includes(a));
+    const alertEl = document.getElementById("allergenAlert");
+    
+    if (found.length > 0) {
+        document.getElementById("allergenText").textContent = 
+            `Possible allergens mentioned: ${found.join(", ")}. Ask me to read the ingredients for more details.`;
+        alertEl.classList.add("visible");
+    } else {
+        alertEl.classList.remove("visible");
     }
 }
 
@@ -616,25 +693,32 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         micBtn.classList.remove("listening");
         setStatus(`🎤 "${text}"`, "ready");
         
-        // Auto-capture if they say take a picture
+        // Voice commands
         const lower = text.toLowerCase();
         if (lower.includes("take a picture") || lower.includes("capture") || lower.includes("snap")) {
             if (!capturedImageData) capture();
             return;
         }
+        if (lower.includes("new picture") || lower.includes("retake")) {
+            resetCapture();
+            return;
+        }
+        if (lower.includes("add") && lower.includes("to list")) {
+            const item = lower.replace(/add|to list|to my list|please/gi, "").trim();
+            if (item) { shoppingList.push(item); renderList(); announce(`Added ${item} to your list.`); }
+            return;
+        }
         
-        // Auto-send
         askQuestion(text);
     };
     
     recognition.onerror = () => {
         micBtn.classList.remove("listening");
         setStatus("Didn't catch that", "ready");
+        announce("Didn't catch that. Try again.", true);
     };
     
-    recognition.onend = () => {
-        micBtn.classList.remove("listening");
-    };
+    recognition.onend = () => { micBtn.classList.remove("listening"); };
 }
 
 micBtn.onclick = () => {
@@ -644,7 +728,7 @@ micBtn.onclick = () => {
         recognition.start();
         if (navigator.vibrate) navigator.vibrate(30);
     } else {
-        alert("Speech recognition not supported");
+        announce("Voice input not supported in this browser.");
     }
 };
 
@@ -652,10 +736,7 @@ micBtn.onclick = () => {
 document.getElementById("textInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
         const text = e.target.value.trim();
-        if (text) {
-            askQuestion(text);
-            e.target.value = "";
-        }
+        if (text) { askQuestion(text); e.target.value = ""; }
     }
 });
 
@@ -664,7 +745,8 @@ function speak(text) {
     if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(text);
-        utter.rate = 1.0;
+        utter.rate = 0.95;
+        utter.pitch = 1.0;
         utter.onend = () => setStatus("Ask another question", "captured");
         window.speechSynthesis.speak(utter);
     }
@@ -679,8 +761,9 @@ document.getElementById("speakBtn").onclick = () => {
 function renderList() {
     const container = document.getElementById("shoppingItems");
     container.innerHTML = shoppingList.map((item, i) => 
-        `<div class="shopping-item" onclick="removeItem(${i})">
-            ${item} <span class="remove">✕</span>
+        `<div class="shopping-item" onclick="removeItem(${i})" role="listitem" 
+              aria-label="${item}, tap to remove">
+            ${item} <span class="remove" aria-hidden="true">✕</span>
         </div>`
     ).join("");
     
@@ -691,7 +774,6 @@ function renderList() {
     } else {
         badge.classList.remove("visible");
     }
-    
     localStorage.setItem("shoppingList", JSON.stringify(shoppingList));
 }
 
@@ -702,17 +784,21 @@ function addToList() {
         shoppingList.push(item.toLowerCase());
         input.value = "";
         renderList();
+        announce(`Added ${item} to your shopping list.`);
     }
 }
 
 function removeItem(i) {
+    const item = shoppingList[i];
     shoppingList.splice(i, 1);
     renderList();
+    announce(`Removed ${item} from your list.`);
 }
 
 function clearList() {
     shoppingList = [];
     renderList();
+    announce("Shopping list cleared.");
 }
 
 document.getElementById("shoppingInput").addEventListener("keydown", (e) => {
