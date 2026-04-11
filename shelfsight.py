@@ -27,25 +27,28 @@ if not GEMINI_API_KEY or GEMINI_API_KEY == "YOUR_KEY_HERE":
     sys.exit(1)
 
 SYSTEM_PROMPT = """You are a grocery shopping assistant for a blind person.
-The user is pointing their phone camera at a store shelf.
+The user is pointing their camera at a store shelf and asking you a question.
 
-You are given:
-1. The camera image
-2. YOLOE object detection data (detected objects with positions and confidence)
-3. Conversation history (previous questions and your answers)
+IMPORTANT — Before answering, you MUST:
+1. Carefully read EVERY price tag visible in the image. Price tags are usually yellow/white labels on the shelf edge below products. Read the dollar amount AND the cents.
+2. Match each price tag to the product directly ABOVE it on the shelf.
+3. Read brand names and product names from the packaging.
+4. Note the position of each product (left/center/right, which shelf row).
 
-Use BOTH the image AND the detection data to give the best answer.
-The YOLOE data gives you precise positions (left/center/right, top/middle/bottom).
-The image lets you read text, prices, and brand names.
-Use conversation history to understand follow-up questions like "tell me more",
-"what about that one?", "the one on the left", etc.
+You are also given:
+- YOLOE object detection data (objects with grid positions)
+- OCR text data (text extracted from the image by an OCR engine)
+- Conversation history (previous Q&A for follow-up context)
+
+Cross-reference the OCR text with what you can see in the image. The OCR data may contain price numbers and product names that are hard to read visually.
 
 Rules:
-- Be brief — 2-3 sentences max (spoken aloud via TTS)
+- Be ACCURATE — double-check prices before stating them. If unsure, say so.
+- Be brief — 2-3 sentences max (this is spoken aloud via TTS)
 - Give spatial directions: "left side", "top shelf", "third from the right"
 - Always mention prices when visible
-- If YOLOE found objects that help answer, reference them
-- Speak naturally like a helpful friend"""
+- Speak naturally like a helpful friend
+- If you're not confident about a price or product name, say "I think" or "it looks like""""
 
 # YOLOE classes for grocery/navigation
 SHELF_CLASSES = [
@@ -165,6 +168,53 @@ class YOLOEDetector:
         return "\n".join(lines)
 
 
+# ── OCR Pre-Processing ──────────────────────────────────
+class OCRProcessor:
+    """Extracts text from images to supplement Gemini's vision."""
+    def __init__(self):
+        self.reader = None
+    
+    def load(self):
+        import easyocr
+        print("  ⏳ Loading OCR engine...")
+        self.reader = easyocr.Reader(['en'], gpu=False, verbose=False)
+        print("  ✓ OCR loaded")
+    
+    def extract(self, frame):
+        """Extract text from frame. Returns summary string."""
+        if self.reader is None:
+            return ""
+        
+        t = time.time()
+        results = self.reader.readtext(frame)
+        elapsed = (time.time() - t) * 1000
+        
+        texts = []
+        for (bbox, text, conf) in results:
+            if conf > 0.25 and len(text.strip()) > 1:
+                cx = (bbox[0][0] + bbox[2][0]) / 2
+                cy = (bbox[0][1] + bbox[2][1]) / 2
+                h, w = frame.shape[:2]
+                
+                # Position
+                h_pos = "left" if cx < w/3 else ("center" if cx < 2*w/3 else "right")
+                v_pos = "top" if cy < h/3 else ("middle" if cy < 2*h/3 else "bottom")
+                
+                texts.append({
+                    "text": text, "conf": conf,
+                    "position": f"{h_pos}-{v_pos}"
+                })
+        
+        if not texts:
+            return ""
+        
+        lines = [f"OCR extracted {len(texts)} text regions ({elapsed:.0f}ms):"]
+        for t_item in texts:
+            lines.append(f"  \"{t_item['text']}\" ({t_item['conf']:.0%}) at {t_item['position']}")
+        
+        return "\n".join(lines)
+
+
 # ── Conversation Memory ─────────────────────────────────
 class ConversationMemory:
     """Keeps track of previous Q&A so the LLM can handle follow-ups."""
@@ -208,8 +258,9 @@ def ask_gemini(image_bytes, question, yoloe_summary="", memory=None):
     prompt += f"\n\nUser's current question: {question}"
     
     models_to_try = [
-        "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
         "gemini-2.0-flash-lite",
     ]
     
@@ -230,7 +281,49 @@ def ask_gemini(image_bytes, question, yoloe_summary="", memory=None):
                 continue
             raise e
     
-    raise Exception("All models quota-exhausted.")
+    raise Exception("All models quota-exhausted. Wait a minute and try again.")
+
+
+def ask_gemini_with_ocr(image_bytes, question, yoloe_summary="", ocr_summary="", memory=None):
+    """Enhanced version that includes OCR data."""
+    from google import genai
+    from google.genai import types
+    
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    
+    prompt = SYSTEM_PROMPT
+    if yoloe_summary:
+        prompt += f"\n\n--- YOLOE Detection Data ---\n{yoloe_summary}\n---"
+    if ocr_summary:
+        prompt += f"\n\n--- OCR Text Data ---\n{ocr_summary}\n---"
+    if memory:
+        prompt += memory.format()
+    prompt += f"\n\nUser's current question: {question}"
+    
+    models_to_try = [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+    ]
+    
+    for model_name in models_to_try:
+        try:
+            t = time.time()
+            response = client.models.generate_content(
+                model=model_name,
+                contents=[
+                    prompt,
+                    types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"),
+                ],
+            )
+            elapsed = (time.time() - t) * 1000
+            return response.text, elapsed, model_name
+        except Exception as e:
+            if "429" in str(e) or "quota" in str(e).lower():
+                continue
+            raise e
+    
+    raise Exception("All models quota-exhausted. Wait a minute and try again.")
 
 
 # ── Audio ───────────────────────────────────────────────
@@ -304,6 +397,10 @@ def main():
     detector = YOLOEDetector()
     detector.load("shelf")
     
+    # Init OCR
+    ocr = OCRProcessor()
+    ocr.load()
+    
     # Image source
     static_image = None
     if len(sys.argv) > 1 and os.path.exists(sys.argv[1]):
@@ -333,8 +430,14 @@ def main():
     detections, yoloe_ms = detector.detect(frame_for_detect)
     yoloe_summary = detector.summarize(detections)
     print(f"  ✓ YOLOE: {len(detections)} objects in {yoloe_ms:.0f}ms")
-    if detections:
-        print(f"  {yoloe_summary}")
+    
+    # Pre-run OCR
+    print("  ⏳ Running OCR text extraction...")
+    ocr_summary = ocr.extract(frame_for_detect)
+    if ocr_summary:
+        print(f"  ✓ OCR: {ocr_summary.split(chr(10))[0]}")
+    else:
+        print("  ✓ OCR: no text found")
     
     print(f"\n  🎤 Ask me anything. Say 'end' to quit.")
     print(f"  💬 I remember our conversation — ask follow-up questions!")
@@ -404,11 +507,16 @@ def main():
         cv2.imshow("ShelfSight", display)
         cv2.waitKey(1)
         
-        # Encode + send to Gemini with conversation memory
-        _, jpeg = cv2.imencode('.jpg', current_frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        # Encode at HIGH quality so text/prices are readable
+        _, jpeg = cv2.imencode('.jpg', current_frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        
+        # Run OCR on the frame for this query
+        ocr_summary = ocr.extract(current_frame)
         
         try:
-            response, elapsed, model = ask_gemini(jpeg.tobytes(), question, yoloe_summary, memory)
+            response, elapsed, model = ask_gemini_with_ocr(
+                jpeg.tobytes(), question, yoloe_summary, ocr_summary, memory
+            )
             print(f"  🤖 [{model}, {elapsed:.0f}ms]: {response[:120]}...")
             
             # Save to conversation memory
