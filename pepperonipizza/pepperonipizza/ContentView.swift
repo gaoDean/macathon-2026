@@ -72,6 +72,12 @@ struct PromptView: View {
 
                 TextField("e.g. person, car, dog...", text: $searchText)
                     .textFieldStyle(.plain)
+                    .submitLabel(.go)
+                    .onSubmit {
+                        if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                            onGo()
+                        }
+                    }
                     .font(.system(size: 20))
                     .padding()
                     .background(Color.white.opacity(0.15))
