@@ -516,6 +516,111 @@ def barcode_lookup():
     
     return jsonify({"products": products})
 
+@app.route("/api/receipt", methods=["POST"])
+def scan_receipt():
+    """Scan a receipt photo, extract items and prices, return structured data."""
+    ai.load()
+    
+    from google import genai
+    from google.genai import types
+    
+    data = request.json
+    image_b64 = data.get("image", "")
+    shopping_list = data.get("shopping_list", [])
+    
+    if "," in image_b64:
+        image_b64 = image_b64.split(",")[1]
+    image_bytes = base64.b64decode(image_b64)
+    
+    receipt_prompt = """You are reading a grocery store receipt. Extract ALL items and prices.
+
+Return ONLY valid JSON in this exact format (no markdown, no code fences):
+{
+  "store": "Store name if visible",
+  "items": [
+    {"name": "Item name", "price": 3.50, "qty": 1},
+    {"name": "Another item", "price": 2.99, "qty": 2}
+  ],
+  "subtotal": 12.49,
+  "total": 12.49,
+  "date": "2024-01-15 if visible"
+}
+
+Rules:
+- Include EVERY line item with a price
+- Use number format for prices (not strings)
+- qty defaults to 1 if not shown
+- Include discounts as negative prices: {"name": "DISCOUNT -Milk", "price": -0.50, "qty": 1}
+- If you can't read the receipt clearly, return: {"error": "Could not read receipt clearly"}
+"""
+    
+    if shopping_list:
+        receipt_prompt += f"\n\nAlso check: the user's shopping list is: {', '.join(shopping_list)}. Note which shopping list items appear on the receipt and which are missing."
+    
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    
+    for model in models:
+        try:
+            t = time.time()
+            resp = client.models.generate_content(
+                model=model,
+                contents=[receipt_prompt, types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg")]
+            )
+            elapsed = (time.time() - t) * 1000
+            
+            # Parse JSON from response
+            text = resp.text.strip()
+            # Remove markdown code fences if present
+            if text.startswith("```"):
+                text = text.split("\n", 1)[1]
+                if text.endswith("```"):
+                    text = text[:-3]
+                elif "```" in text:
+                    text = text[:text.rfind("```")]
+            text = text.strip()
+            
+            try:
+                receipt_data = json.loads(text)
+            except json.JSONDecodeError:
+                return jsonify({"error": "Could not parse receipt data", "raw": text[:200]})
+            
+            if "error" in receipt_data:
+                return jsonify({"error": receipt_data["error"]})
+            
+            # Calculate totals
+            items = receipt_data.get("items", [])
+            calculated_total = sum(i.get("price", 0) * i.get("qty", 1) for i in items)
+            receipt_data["calculated_total"] = round(calculated_total, 2)
+            
+            # Check for overcharges
+            stated_total = receipt_data.get("total")
+            if stated_total and abs(calculated_total - stated_total) > 0.02:
+                receipt_data["total_mismatch"] = True
+                receipt_data["mismatch_amount"] = round(calculated_total - stated_total, 2)
+            
+            # Cross-reference with shopping list
+            if shopping_list:
+                item_names_lower = " ".join(i.get("name", "").lower() for i in items)
+                found = [s for s in shopping_list if s.lower() in item_names_lower]
+                missing = [s for s in shopping_list if s.lower() not in item_names_lower]
+                receipt_data["shopping_list_found"] = found
+                receipt_data["shopping_list_missing"] = missing
+            
+            receipt_data["model"] = model
+            receipt_data["time_ms"] = int(elapsed)
+            
+            print(f"  🧾 Receipt: {len(items)} items, total ${calculated_total:.2f} [{model}, {elapsed:.0f}ms]")
+            
+            return jsonify(receipt_data)
+            
+        except Exception as e:
+            if "429" in str(e) or "quota" in str(e).lower():
+                continue
+            return jsonify({"error": f"AI error: {str(e)}"})
+    
+    return jsonify({"error": "All AI models quota-exhausted. Try again later."})
+
 
 # ── Serve static files ──────────────────────────────────
 @app.route("/static/<path:path>")

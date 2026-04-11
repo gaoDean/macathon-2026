@@ -649,6 +649,32 @@
         </div>
     </div>
     
+    <!-- Receipt Scanner -->
+    <div class="card open">
+        <div class="card-header" onclick="toggleCard(this)" aria-label="Receipt scanner section">
+            <div class="card-title">🧾 Scan Receipt</div>
+            <span class="card-toggle">▼</span>
+        </div>
+        <div class="card-body">
+            <div style="font-size:13px;color:var(--text-dim);margin-bottom:10px;">
+                Take a photo of your receipt to auto-add all items to your budget. I'll also check for overcharges and missing shopping list items.
+            </div>
+            <button class="quick-btn" id="receiptBtn"
+                    style="width:100%;padding:16px;font-size:17px;min-height:56px;background:linear-gradient(135deg,#7c3aed,#a855f7);border-color:#7c3aed;"
+                    onclick="document.getElementById('receiptInput').click()"
+                    aria-label="Take a photo of your receipt to scan it. Opens camera or photo library.">
+                <span class="qe">📸</span>Take receipt photo
+            </button>
+            <input type="file" id="receiptInput" accept="image/*" capture="environment"
+                   style="display:none;" onchange="processReceipt(this)" aria-hidden="true">
+            
+            <!-- Receipt results -->
+            <div id="receiptResults" role="region" aria-label="Receipt scan results" aria-live="polite" style="display:none;margin-top:12px;">
+                <div id="receiptContent" style="font-size:14px;line-height:1.6;"></div>
+            </div>
+        </div>
+    </div>
+    
     <!-- History -->
     <div class="card">
         <div class="card-header" onclick="toggleCard(this)" aria-label="Conversation history">
@@ -849,13 +875,21 @@ function switchTab(name) {
     document.getElementById('tab' + name.charAt(0).toUpperCase() + name.slice(1)).classList.add('active');
     document.getElementById('tab' + name.charAt(0).toUpperCase() + name.slice(1)).setAttribute('aria-selected','true');
     document.getElementById('panel' + name.charAt(0).toUpperCase() + name.slice(1)).classList.add('active');
+    // Sync swipe tab index
+    const tabNames = ['camera', 'list', 'profile'];
+    currentTabIdx = tabNames.indexOf(name);
     const labels = { camera: "Camera tab. Take photos and ask questions.", list: "Shopping list and budget tracker.", profile: "Your allergy and dietary profile." };
     announce(labels[name] || "", true);
 }
 
 // ═══ COLLAPSIBLE CARDS ═══
 function toggleCard(header) {
-    header.closest('.card').classList.toggle('open');
+    const card = header.closest('.card');
+    card.classList.toggle('open');
+    const isOpen = card.classList.contains('open');
+    const title = header.textContent.trim();
+    header.setAttribute('aria-expanded', isOpen);
+    announce(isOpen ? `${title} expanded.` : `${title} collapsed.`);
 }
 
 // ═══ CAMERA ═══
@@ -1032,6 +1066,7 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         const lower = text.toLowerCase();
         // Voice commands
         if (lower.includes("scan barcode") || lower.includes("scan the barcode") || lower.includes("read barcode")) { scanBarcode(); return; }
+        if (lower.includes("scan receipt") || lower.includes("scan my receipt") || lower.includes("read receipt")) { switchTab('list'); document.getElementById('receiptInput').click(); return; }
         if (lower.includes("take a picture") || lower.includes("capture") || lower.includes("snap")) { if (!capturedImageData) capture(); return; }
         if (lower.includes("new picture") || lower.includes("retake")) { resetCapture(); return; }
         if (lower.includes("add") && lower.includes("to list")) {
@@ -1258,6 +1293,125 @@ function voiceFindProduct() {
             askQuestion(`Find "${text.trim()}" on this shelf. Tell me exactly where it is, its price, and if it's on special.`);
         }
     });
+}
+
+// ═══ RECEIPT SCANNER ═══
+async function processReceipt(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    
+    announce("Reading your receipt... This may take a moment.", true);
+    if (navigator.vibrate) navigator.vibrate(50);
+    document.getElementById("loadingOverlay").classList.add("visible");
+    document.getElementById("loadingText").textContent = "Reading receipt...";
+    
+    // Read file as base64
+    const reader = new FileReader();
+    reader.onload = async function(e) {
+        const imageData = e.target.result;
+        
+        try {
+            const resp = await fetch("/api/receipt", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    image: imageData,
+                    shopping_list: shoppingList
+                })
+            });
+            const data = await resp.json();
+            
+            if (data.error) {
+                announce(data.error);
+                if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+                return;
+            }
+            
+            const items = data.items || [];
+            const total = data.calculated_total || 0;
+            
+            // Auto-add to budget
+            if (total > 0) {
+                budget += total;
+                localStorage.setItem("budget", budget);
+                updateBudgetDisplay();
+            }
+            
+            // Build spoken summary
+            let speech = `Receipt from ${data.store || 'store'}. `;
+            speech += `${items.length} items, total $${total.toFixed(2)}. `;
+            
+            // Overcharge check
+            if (data.total_mismatch) {
+                speech += `WARNING! The items add up to $${data.calculated_total.toFixed(2)} but the receipt says $${data.total.toFixed(2)}. Difference of $${Math.abs(data.mismatch_amount).toFixed(2)}. `;
+                if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+            }
+            
+            // Shopping list check
+            if (data.shopping_list_found && data.shopping_list_found.length > 0) {
+                speech += `Found from your list: ${data.shopping_list_found.join(", ")}. `;
+            }
+            if (data.shopping_list_missing && data.shopping_list_missing.length > 0) {
+                speech += `Missing from receipt: ${data.shopping_list_missing.join(", ")}. `;
+            }
+            
+            speech += `Added $${total.toFixed(2)} to your running budget total.`;
+            
+            // Display results
+            const resultsDiv = document.getElementById("receiptResults");
+            const contentDiv = document.getElementById("receiptContent");
+            
+            let html = `<div style="font-weight:600;font-size:16px;margin-bottom:8px;">📍 ${data.store || 'Store'} ${data.date ? '— ' + data.date : ''}</div>`;
+            
+            // Overcharge warning
+            if (data.total_mismatch) {
+                html += `<div style="background:#dc2626;color:white;padding:8px 12px;border-radius:8px;margin-bottom:8px;font-weight:600;">
+                    ⚠️ OVERCHARGE DETECTED: Items total $${data.calculated_total.toFixed(2)} but receipt says $${data.total.toFixed(2)} (difference: $${Math.abs(data.mismatch_amount).toFixed(2)})
+                </div>`;
+            }
+            
+            // Items list
+            html += `<div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:8px;">`;
+            for (const item of items) {
+                const price = (item.price * (item.qty || 1)).toFixed(2);
+                const isDiscount = item.price < 0;
+                html += `<div style="display:flex;justify-content:space-between;padding:4px 0;${isDiscount ? 'color:#22c55e;' : ''}">
+                    <span>${item.qty > 1 ? item.qty + '× ' : ''}${item.name}</span>
+                    <span style="font-weight:500;">$${price}</span>
+                </div>`;
+            }
+            html += `</div>`;
+            
+            // Total
+            html += `<div style="border-top:2px solid var(--accent);margin-top:8px;padding-top:8px;display:flex;justify-content:space-between;font-weight:700;font-size:16px;">
+                <span>Total</span><span>$${total.toFixed(2)}</span>
+            </div>`;
+            
+            // Shopping list check
+            if (data.shopping_list_missing && data.shopping_list_missing.length > 0) {
+                html += `<div style="margin-top:8px;padding:8px;background:rgba(245,158,11,0.15);border-radius:8px;color:#f59e0b;">
+                    📝 Missing from your list: ${data.shopping_list_missing.join(", ")}
+                </div>`;
+            }
+            
+            html += `<div style="margin-top:6px;font-size:12px;color:var(--text-dim);">✅ Added $${total.toFixed(2)} to budget · ${data.model} · ${data.time_ms}ms</div>`;
+            
+            contentDiv.innerHTML = html;
+            resultsDiv.style.display = "block";
+            resultsDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            
+            speak(speech);
+            setStatus("🧾 Receipt scanned", "captured");
+            
+        } catch (e) {
+            announce("Failed to read receipt. Try again with a clearer photo.");
+            if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 100]);
+        } finally {
+            document.getElementById("loadingOverlay").classList.remove("visible");
+            input.value = ""; // Reset file input
+        }
+    };
+    reader.readAsDataURL(file);
 }
 
 // ═══ SCAN BARCODE ═══
