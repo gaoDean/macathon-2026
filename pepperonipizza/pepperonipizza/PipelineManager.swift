@@ -35,11 +35,6 @@ class PipelineManager: ObservableObject {
     }
 
     private func loadModel() async {
-        defer {
-            Task { @MainActor in
-                isModelLoaded = true
-            }
-        }
         do {
             print("[PipelineManager] Initial Memory: \(Memory.snapshot().description)")
 
@@ -94,6 +89,10 @@ class PipelineManager: ObservableObject {
             // Clear cache immediately after loading to release transient buffers
             Memory.clearCache()
             print("[PipelineManager] After ClearCache Memory: \(Memory.snapshot().description)")
+
+            await MainActor.run {
+                self.isModelLoaded = true
+            }
 
             print("[PipelineManager] Bonsai local model successfully loaded!")
         } catch {
