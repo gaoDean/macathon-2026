@@ -41,20 +41,51 @@ class PipelineManager: ObservableObject {
             }
         }
         do {
-            // Note: Bonsai-1.7B-mlx-1bit must be available as a folder reference in the project bundle
-            guard let modelURL = Bundle.main.url(forResource: "Bonsai-1.7B-mlx-1bit", withExtension: nil) else {
-                print("[PipelineManager] Local model directory not found in main bundle.")
+            // 1. Try to find the directory as a folder reference (Blue folder in Xcode)
+            var modelURL = Bundle.main.url(forResource: "Bonsai-1.7B-mlx-1bit", withExtension: nil)
+            
+            // 2. Try to find it via resourceURL direct path
+            if modelURL == nil {
+                let directURL = Bundle.main.resourceURL?.appendingPathComponent("Bonsai-1.7B-mlx-1bit")
+                if let path = directURL?.path, FileManager.default.fileExists(atPath: path) {
+                    modelURL = directURL
+                    print("[PipelineManager] Found model via direct resourceURL path.")
+                }
+            }
+            
+            // 3. Fallback: Search for config.json anywhere in the bundle
+            if modelURL == nil {
+                // This will find config.json even if it's at the root or in a differently named folder
+                if let configURL = Bundle.main.url(forResource: "config", withExtension: "json") {
+                    modelURL = configURL.deletingLastPathComponent()
+                    print("[PipelineManager] Found model via root config.json fallback at: \(modelURL!.lastPathComponent)")
+                } else {
+                    // Deep search for any config.json in case it's nested differently
+                    let enumerator = FileManager.default.enumerator(at: Bundle.main.bundleURL, includingPropertiesForKeys: nil)
+                    while let fileURL = enumerator?.nextObject() as? URL {
+                        if fileURL.lastPathComponent == "config.json" {
+                            modelURL = fileURL.deletingLastPathComponent()
+                            print("[PipelineManager] Found model via deep search at: \(modelURL!.path)")
+                            break
+                        }
+                    }
+                }
+            }
+            
+            guard let finalURL = modelURL else {
+                print("[PipelineManager] Error: Local model directory 'Bonsai-1.7B-mlx-1bit' not found in main bundle.")
+                print("[PipelineManager] Bundle path: \(Bundle.main.bundlePath)")
                 return
             }
             
             // Using MLXHuggingFace's HuggingFaceModel() / TokenizersLoader()
             let container = try await loadModelContainer(
-                from: modelURL,
+                from: finalURL,
                 using: TokenizersLoader()
             )
             self.modelContainer = container
             self.chatSession = ChatSession(container)
-            print("[PipelineManager] Bonsai local model successfully loaded!")
+            print("[PipelineManager] Bonsai local model successfully loaded from \(finalURL.lastPathComponent)!")
         } catch {
             print("[PipelineManager] Failed to load local model: \(error)")
         }
