@@ -1,9 +1,7 @@
 """
-🦯 ShelfSight v2 — Hybrid YOLOE + Gemini Grocery Assistant
+🦯 ShelfSight v3 — Hybrid YOLOE + Gemini Grocery Assistant
 YOLOE detects objects + positions → Gemini reads text + reasons → TTS speaks
-Two modes:
-  - SHELF MODE: Point at shelf, ask about products/prices
-  - NAV MODE:   Walk around, get real-time obstacle alerts
+Features: voice I/O, conversation memory, live camera, object detection.
 Say "end" or "terminate" to quit.
 """
 
@@ -11,9 +9,14 @@ import os
 import sys
 import time
 import subprocess
+import warnings
 import cv2
 import numpy as np
 from dotenv import load_dotenv
+
+# Suppress noisy deprecation warnings
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", message=".*NotOpenSSLWarning.*")
 
 # ── Config ──────────────────────────────────────────────
 load_dotenv()
@@ -29,10 +32,13 @@ The user is pointing their phone camera at a store shelf.
 You are given:
 1. The camera image
 2. YOLOE object detection data (detected objects with positions and confidence)
+3. Conversation history (previous questions and your answers)
 
 Use BOTH the image AND the detection data to give the best answer.
 The YOLOE data gives you precise positions (left/center/right, top/middle/bottom).
 The image lets you read text, prices, and brand names.
+Use conversation history to understand follow-up questions like "tell me more",
+"what about that one?", "the one on the left", etc.
 
 Rules:
 - Be brief — 2-3 sentences max (spoken aloud via TTS)
@@ -159,9 +165,36 @@ class YOLOEDetector:
         return "\n".join(lines)
 
 
+# ── Conversation Memory ─────────────────────────────────
+class ConversationMemory:
+    """Keeps track of previous Q&A so the LLM can handle follow-ups."""
+    def __init__(self, max_turns=6):
+        self.history = []  # list of {"role": "user"/"assistant", "text": ...}
+        self.max_turns = max_turns
+    
+    def add(self, role, text):
+        self.history.append({"role": role, "text": text})
+        # Keep only recent turns to avoid token limits
+        if len(self.history) > self.max_turns * 2:
+            self.history = self.history[-self.max_turns * 2:]
+    
+    def format(self):
+        if not self.history:
+            return ""
+        lines = ["\n--- Conversation History ---"]
+        for turn in self.history:
+            prefix = "User" if turn["role"] == "user" else "You"
+            lines.append(f"{prefix}: {turn['text']}")
+        lines.append("---")
+        return "\n".join(lines)
+    
+    def clear(self):
+        self.history = []
+
+
 # ── Gemini API ──────────────────────────────────────────
-def ask_gemini(image_bytes, question, yoloe_summary=""):
-    """Send image + question + YOLOE data to Gemini."""
+def ask_gemini(image_bytes, question, yoloe_summary="", memory=None):
+    """Send image + question + YOLOE data + conversation history to Gemini."""
     from google import genai
     from google.genai import types
     
@@ -170,7 +203,9 @@ def ask_gemini(image_bytes, question, yoloe_summary=""):
     prompt = SYSTEM_PROMPT
     if yoloe_summary:
         prompt += f"\n\n--- YOLOE Detection Data ---\n{yoloe_summary}\n---"
-    prompt += f"\n\nUser's question: {question}"
+    if memory:
+        prompt += memory.format()
+    prompt += f"\n\nUser's current question: {question}"
     
     models_to_try = [
         "gemini-2.5-flash-lite",
@@ -201,6 +236,11 @@ def ask_gemini(image_bytes, question, yoloe_summary=""):
 # ── Audio ───────────────────────────────────────────────
 def speak(text):
     subprocess.run(["say", "-r", "190", text], check=True)
+
+
+def chime():
+    """Play a short chime to indicate listening started."""
+    subprocess.Popen(["afplay", "/System/Library/Sounds/Tink.aiff"])
 
 
 def listen():
@@ -254,8 +294,11 @@ def draw_status(frame, status, subtitle="", det_count=0):
 # ── Main ────────────────────────────────────────────────
 def main():
     print("=" * 60)
-    print("  🦯 ShelfSight v2 — YOLOE + Gemini Hybrid")
+    print("  🦯 ShelfSight v3 — YOLOE + Gemini + Memory")
     print("=" * 60)
+    
+    # Init conversation memory
+    memory = ConversationMemory(max_turns=6)
     
     # Init YOLOE
     detector = YOLOEDetector()
@@ -294,6 +337,7 @@ def main():
         print(f"  {yoloe_summary}")
     
     print(f"\n  🎤 Ask me anything. Say 'end' to quit.")
+    print(f"  💬 I remember our conversation — ask follow-up questions!")
     speak("ShelfSight is ready. I can see the shelf. Ask me anything.")
     
     while True:
@@ -313,6 +357,9 @@ def main():
         display = draw_status(display, "LISTENING", "Speak now...", len(detections))
         cv2.imshow("ShelfSight", display)
         cv2.waitKey(1)
+        
+        # Chime to indicate listening
+        chime()
         
         # Listen
         question = listen()
@@ -339,6 +386,12 @@ def main():
             speak("Goodbye! Happy shopping.")
             break
         
+        # Handle "new" or "reset" to clear memory
+        if question.lower().strip() in ["new", "reset", "clear", "start over", "new shelf"]:
+            memory.clear()
+            speak("Got it, starting fresh. What do you see?")
+            continue
+        
         # Snap frame for Gemini
         if not static_image:
             _, current_frame = cap.read()
@@ -351,12 +404,16 @@ def main():
         cv2.imshow("ShelfSight", display)
         cv2.waitKey(1)
         
-        # Encode + send to Gemini
+        # Encode + send to Gemini with conversation memory
         _, jpeg = cv2.imencode('.jpg', current_frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
         
         try:
-            response, elapsed, model = ask_gemini(jpeg.tobytes(), question, yoloe_summary)
+            response, elapsed, model = ask_gemini(jpeg.tobytes(), question, yoloe_summary, memory)
             print(f"  🤖 [{model}, {elapsed:.0f}ms]: {response[:120]}...")
+            
+            # Save to conversation memory
+            memory.add("user", question)
+            memory.add("assistant", response)
             
             display = draw_status(display, "SPEAKING", response[:70], len(detections))
             cv2.imshow("ShelfSight", display)
