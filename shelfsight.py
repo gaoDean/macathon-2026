@@ -36,19 +36,24 @@ IMPORTANT — Before answering, you MUST:
 4. Note the position of each product (left/center/right, which shelf row).
 
 You are also given:
-- YOLOE object detection data (objects with grid positions)
+- YOLOE object detection data (objects with grid positions and distance estimates)
 - OCR text data (text extracted from the image by an OCR engine)
 - Conversation history (previous Q&A for follow-up context)
+- Shopping list: items the user is actively looking for
 
-Cross-reference the OCR text with what you can see in the image. The OCR data may contain price numbers and product names that are hard to read visually.
+Cross-reference the OCR text with what you can see in the image.
+
+If a shopping list is provided, PRIORITIZE finding those items. If you spot any shopping list
+item in the current view, mention it immediately with its price and exact location.
 
 Rules:
 - Be ACCURATE — double-check prices before stating them. If unsure, say so.
 - Be brief — 2-3 sentences max (this is spoken aloud via TTS)
-- Give spatial directions: "left side", "top shelf", "third from the right"
+- Give spatial directions: 'left side', 'top shelf', 'third from the right'
 - Always mention prices when visible
 - Speak naturally like a helpful friend
-- If you're not confident about a price or product name, say 'I think' or 'it looks like'"""
+- If you spot a shopping list item, get excited and tell them!
+- If you are not confident about a price or product name, say 'I think' or 'it looks like'"""
 
 # YOLOE classes for grocery/navigation
 SHELF_CLASSES = [
@@ -413,8 +418,8 @@ def ask_gemini(image_bytes, question, yoloe_summary="", memory=None):
     raise Exception("All models quota-exhausted. Wait a minute and try again.")
 
 
-def ask_gemini_with_ocr(image_bytes, question, yoloe_summary="", ocr_summary="", memory=None):
-    """Enhanced version that includes OCR data."""
+def ask_gemini_with_ocr(image_bytes, question, yoloe_summary="", ocr_summary="", memory=None, shopping_list=None):
+    """Enhanced version that includes OCR data and shopping list."""
     from google import genai
     from google.genai import types
     
@@ -425,6 +430,8 @@ def ask_gemini_with_ocr(image_bytes, question, yoloe_summary="", ocr_summary="",
         prompt += f"\n\n--- YOLOE Detection Data ---\n{yoloe_summary}\n---"
     if ocr_summary:
         prompt += f"\n\n--- OCR Text Data ---\n{ocr_summary}\n---"
+    if shopping_list:
+        prompt += shopping_list.format_for_prompt()
     if memory:
         prompt += memory.format()
     prompt += f"\n\nUser's current question: {question}"
@@ -457,12 +464,22 @@ def ask_gemini_with_ocr(image_bytes, question, yoloe_summary="", ocr_summary="",
 
 # ── Audio ───────────────────────────────────────────────
 def speak(text):
-    subprocess.run(["say", "-r", "190", text], check=True)
+    subprocess.run(["say", "-r", "195", text], check=True)
 
 
 def chime():
-    """Play a short chime to indicate listening started."""
+    """Listening started."""
     subprocess.Popen(["afplay", "/System/Library/Sounds/Tink.aiff"])
+
+
+def sound_success():
+    """Success / item found."""
+    subprocess.Popen(["afplay", "/System/Library/Sounds/Glass.aiff"])
+
+
+def sound_error():
+    """Error / problem."""
+    subprocess.Popen(["afplay", "/System/Library/Sounds/Basso.aiff"])
 
 
 def listen():
@@ -480,37 +497,120 @@ def listen():
 
 
 # ── UI ──────────────────────────────────────────────────
-def draw_status(frame, status, subtitle="", det_count=0):
+_frame_count = 0
+
+def draw_status(frame, status, subtitle="", det_count=0, shopping_list=None):
+    global _frame_count
+    _frame_count += 1
     h, w = frame.shape[:2]
     overlay = frame.copy()
     
-    # Bottom bar
-    cv2.rectangle(overlay, (0, h - 100), (w, h), (0, 0, 0), -1)
-    cv2.addWeighted(overlay, 0.7, frame, 0.3, 0, frame)
+    # ── Bottom bar (glassmorphism effect) ──
+    bar_h = 110
+    cv2.rectangle(overlay, (0, h - bar_h), (w, h), (20, 20, 20), -1)
+    cv2.addWeighted(overlay, 0.75, frame, 0.25, 0, frame)
     
+    # Thin accent line at top of bar
     colors = {
         "READY": (0, 255, 100),
         "LISTENING": (0, 200, 255),
-        "DETECTING": (255, 255, 0),
         "THINKING": (255, 200, 0),
         "SPEAKING": (255, 100, 255),
+        "SCANNING": (255, 255, 0),
     }
     color = colors.get(status, (255, 255, 255))
+    cv2.line(frame, (0, h - bar_h), (w, h - bar_h), color, 2)
     
-    cv2.putText(frame, f"  {status}", (20, h - 60),
-                cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 2)
+    # ── Animated pulse dot for LISTENING ──
+    dot_x, dot_y = 30, h - bar_h + 30
+    if status == "LISTENING":
+        pulse = abs((_frame_count % 60) - 30) / 30  # 0..1 pulse
+        radius = int(8 + pulse * 6)
+        alpha = 0.4 + pulse * 0.6
+        cv2.circle(frame, (dot_x, dot_y), radius, color, -1)
+        cv2.circle(frame, (dot_x, dot_y), radius + 4, color, 1)
+    else:
+        cv2.circle(frame, (dot_x, dot_y), 8, color, -1)
     
+    # Status text
+    cv2.putText(frame, status, (dot_x + 20, dot_y + 7),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
+    
+    # Detection count badge
     if det_count > 0:
-        cv2.putText(frame, f"YOLOE: {det_count} objects", (w - 200, h - 60),
+        badge_text = f"{det_count} objects"
+        cv2.putText(frame, badge_text, (w - 150, dot_y + 7),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (100, 255, 100), 1)
     
+    # Subtitle
     if subtitle:
-        if len(subtitle) > 70:
-            subtitle = subtitle[:67] + "..."
-        cv2.putText(frame, f"  {subtitle}", (20, h - 25),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
+        if len(subtitle) > 80:
+            subtitle = subtitle[:77] + "..."
+        cv2.putText(frame, subtitle, (dot_x, dot_y + 35),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1)
+    
+    # ── Shopping list badge (top-left) ──
+    if shopping_list:
+        items_str = ", ".join(shopping_list[:3])
+        if len(shopping_list) > 3:
+            items_str += f" +{len(shopping_list)-3}"
+        cv2.rectangle(frame, (10, 10), (len(items_str) * 10 + 50, 40), (40, 40, 40), -1)
+        cv2.putText(frame, f"\xf0\x9f\x9b\x92 {items_str}", (15, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 220, 255), 1)
+    
+    # ── App title (top-right) ──
+    cv2.putText(frame, "ShelfSight", (w - 130, 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (180, 180, 180), 1)
     
     return frame
+
+
+# ── Shopping List ──────────────────────────────────────────
+class ShoppingList:
+    """Track items the user is looking for."""
+    def __init__(self):
+        self.items = []
+    
+    def add(self, item):
+        item = item.strip().lower()
+        if item and item not in self.items:
+            self.items.append(item)
+            return True
+        return False
+    
+    def remove(self, item):
+        item = item.strip().lower()
+        if item in self.items:
+            self.items.remove(item)
+            return True
+        return False
+    
+    def clear(self):
+        self.items = []
+    
+    def format_for_prompt(self):
+        if not self.items:
+            return ""
+        return f"\n\n--- Shopping List (items user is looking for) ---\n" + \
+               "\n".join(f"  - {item}" for item in self.items) + "\n---"
+    
+    def parse_add_command(self, text):
+        """Parse phrases like 'find milk', 'looking for eggs', 'add bread to list'"""
+        text_lower = text.lower().strip()
+        prefixes = [
+            "find ", "looking for ", "look for ", "search for ",
+            "i need ", "i want ", "add ", "where is ", "where are ",
+            "where's the ", "do they have ",
+        ]
+        for prefix in prefixes:
+            if text_lower.startswith(prefix):
+                item = text_lower[len(prefix):].rstrip("?").strip()
+                # Remove trailing "to list", "to my list", etc.
+                for suffix in [" to list", " to my list", " to the list"]:
+                    if item.endswith(suffix):
+                        item = item[:-len(suffix)]
+                return item
+        return None
 
 
 # ── Camera Selection ────────────────────────────────────
@@ -551,6 +651,7 @@ def main():
     
     # Init conversation memory
     memory = ConversationMemory(max_turns=6)
+    shopping_list = ShoppingList()
     
     # Init YOLOE
     detector = YOLOEDetector()
@@ -622,9 +723,10 @@ def main():
     
     ocr_summary = ""  # OCR runs on-demand per question, not upfront
     
-    print(f"\n  🎤 Ask me anything. Say 'end' to quit.")
-    print(f"  💬 I remember our conversation — ask follow-up questions!")
-    speak("ShelfSight is ready. Point the camera and ask me anything.")
+    print(f"\n  \U0001f3a4 Ask me anything. Say 'end' to quit.")
+    print(f"  \U0001f4ac I remember our conversation \u2014 ask follow-up questions!")
+    print(f"  \U0001f6d2 Say 'find milk' to add items to your shopping list!")
+    speak("ShelfSight is ready. Point the camera and ask me anything. Say find, followed by an item, to add it to your shopping list.")
     
     # ── Threaded voice listener ──
     # Runs voice recognition in background so camera preview stays live
@@ -663,7 +765,7 @@ def main():
             if not ret or current_frame is None:
                 continue
         
-        display = draw_status(current_frame.copy(), status, subtitle, det_count)
+        display = draw_status(current_frame.copy(), status, subtitle, det_count, shopping_list.items if shopping_list.items else None)
         cv2.imshow("ShelfSight", display)
         key = cv2.waitKey(16) & 0xFF  # ~60fps
         
@@ -711,12 +813,51 @@ def main():
         # Handle reset
         if question.lower().strip() in ["new", "reset", "clear", "start over", "new shelf"]:
             memory.clear()
+            shopping_list.clear()
             speak("Got it, starting fresh.")
             with voice_lock:
                 voice_result["ready"] = True
                 voice_result["text"] = None
             status = "LISTENING"
             subtitle = "Speak now..."
+            continue
+        
+        # Handle shopping list commands
+        if question.lower().strip() in ["clear list", "empty list", "clear shopping list"]:
+            shopping_list.clear()
+            speak("Shopping list cleared.")
+            with voice_lock:
+                voice_result["ready"] = True
+                voice_result["text"] = None
+            status = "LISTENING"
+            subtitle = "Speak now..."
+            continue
+        
+        if question.lower().strip().startswith("remove "):
+            item = question.lower().strip()[7:]
+            if shopping_list.remove(item):
+                speak(f"Removed {item} from your list.")
+            else:
+                speak(f"{item} wasn't on your list.")
+            with voice_lock:
+                voice_result["ready"] = True
+                voice_result["text"] = None
+            status = "LISTENING"
+            subtitle = "Speak now..."
+            continue
+        
+        # Check if user is adding to shopping list
+        list_item = shopping_list.parse_add_command(question)
+        if list_item:
+            shopping_list.add(list_item)
+            sound_success()
+            print(f"  \U0001f6d2 Added to shopping list: {list_item}")
+            speak(f"Added {list_item} to your shopping list. I'll help you find it.")
+            with voice_lock:
+                voice_result["ready"] = True
+                voice_result["text"] = None
+            status = "LISTENING"
+            subtitle = f"Looking for: {', '.join(shopping_list.items)}"
             continue
         
         # ── SNAPSHOT + ANALYZE ──
@@ -749,10 +890,11 @@ def main():
         
         try:
             response, elapsed, model = ask_gemini_with_ocr(
-                jpeg.tobytes(), question, yoloe_summary, ocr_summary, memory
+                jpeg.tobytes(), question, yoloe_summary, ocr_summary, memory, shopping_list
             )
             print(f"  🤖 [{model}, {elapsed:.0f}ms]: {response[:120]}...")
             
+            sound_success()
             memory.add("user", question)
             memory.add("assistant", response)
             
