@@ -35,6 +35,12 @@
 			path = "pepperonipizza/Bonsai-1.7B-mlx-1bit";
 			sourceTree = "<group>";
 		};
+		E6E951802F8A0BC700E29E70 /* Qwen3.5-0.8B-OptiQ-4bit */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = "Qwen3.5-0.8B-OptiQ-4bit";
+			path = "pepperonipizza/Qwen3.5-0.8B-OptiQ-4bit";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +70,7 @@
 				E65B964F2F89F84D00188887 /* pepperonipizza */,
 				E65B964E2F89F84D00188887 /* Products */,
 				E6E9517F2F8A0BC700E29E70 /* Bonsai-1.7B-mlx-1bit */,
+				E6E951802F8A0BC700E29E70 /* Qwen3.5-0.8B-OptiQ-4bit */,
 			);
 			sourceTree = "<group>";
 		};
@@ -93,6 +100,7 @@
 			fileSystemSynchronizedGroups = (
 				E65B964F2F89F84D00188887 /* pepperonipizza */,
 				E6E9517F2F8A0BC700E29E70 /* Bonsai-1.7B-mlx-1bit */,
+				E6E951802F8A0BC700E29E70 /* Qwen3.5-0.8B-OptiQ-4bit */,
 			);
 			name = pepperonipizza;
 			packageProductDependencies = (
