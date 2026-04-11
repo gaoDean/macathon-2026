@@ -434,9 +434,51 @@
         body.high-contrast .tag { border-width: 3px; font-size: 17px; }
         
         .bottom-spacer { height: calc(var(--safe-bottom) + 24px); }
+        
+        /* ── Accessibility: Skip link ── */
+        .skip-link {
+            position: absolute; left: -9999px; top: auto;
+            width: 1px; height: 1px; overflow: hidden;
+            z-index: 999;
+        }
+        .skip-link:focus {
+            position: fixed; top: 10px; left: 10px;
+            width: auto; height: auto;
+            padding: 16px 24px; border-radius: 12px;
+            background: var(--accent); color: white;
+            font-size: 16px; font-weight: 600;
+            z-index: 999;
+        }
+        
+        /* ── Accessibility: Focus rings ── */
+        *:focus-visible {
+            outline: 3px solid var(--accent);
+            outline-offset: 3px;
+        }
+        button:focus-visible {
+            outline: 3px solid var(--accent);
+            outline-offset: 3px;
+            box-shadow: 0 0 0 6px var(--accent-glow);
+        }
+        input:focus-visible {
+            outline: 3px solid var(--accent);
+            outline-offset: 2px;
+        }
+        
+        /* ── Accessibility: Reduced motion ── */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
     </style>
 </head>
 <body>
+
+<!-- Accessibility: Skip link -->
+<a href="#micBtn" class="skip-link">Skip to voice input</a>
 
 <!-- Screen reader live region -->
 <div id="a11y" role="status" aria-live="assertive" aria-atomic="true" 
@@ -446,7 +488,7 @@
 <header class="header" role="banner">
     <div class="logo">
         <div class="logo-icon" aria-hidden="true">🦯</div>
-        <div class="logo-text">ShelfSight</div>
+        <h1 class="logo-text">ShelfSight</h1>
     </div>
     <div class="header-btns">
         <button class="header-btn" onclick="showHelp()" aria-label="Help and tutorial">❓</button>
@@ -838,6 +880,8 @@ function capture() {
     setStatus("📸 Photo taken!", "captured");
     if (navigator.vibrate) navigator.vibrate([50, 30, 50]);
     announce("Photo captured! Analyzing now...", true);
+    // Focus the mic button so user can ask follow-up
+    setTimeout(() => document.getElementById('micBtn').focus(), 300);
     // Auto-describe
     setTimeout(() => askQuestion("Describe what's on this shelf. List products with prices left to right. Mention any specials or discounts first."), 500);
 }
@@ -911,7 +955,12 @@ async function askQuestion(question) {
         
         document.getElementById("responseText").textContent = data.response;
         document.getElementById("responseMeta").textContent = `${data.model} · ${data.time_ms}ms · ${data.detections} objects`;
-        document.getElementById("responseCard").classList.add("visible");
+        const rc = document.getElementById("responseCard");
+        rc.classList.add("visible");
+        // Auto-scroll and focus to response
+        rc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        rc.setAttribute('tabindex', '-1');
+        setTimeout(() => rc.focus(), 400);
         checkAllergens(data.response);
         if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
         setStatus("🔊 Speaking...", "speaking");
@@ -1212,6 +1261,55 @@ if (userNotes) document.getElementById("notesInput").value = userNotes;
 // Welcome
 if (!localStorage.getItem("helpSeen")) { setTimeout(showHelp, 1500); }
 else { setTimeout(() => announce("ShelfSight ready. Point at a shelf, double-tap to capture, then ask me anything. Say 'find skim milk' or 'what's on special'.", true), 1000); }
+
+// ═══ ACCESSIBILITY: Tap response to stop speaking ═══
+document.getElementById("responseCard").addEventListener("click", (e) => {
+    if (e.target.tagName !== 'BUTTON' && 'speechSynthesis' in window && window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        setStatus("Speech stopped", "captured");
+        announce("Stopped.", false);
+    }
+});
+
+// ═══ ACCESSIBILITY: Swipe left/right between tabs ═══
+let touchStartX = 0, touchStartY = 0;
+const tabs = ['camera', 'list', 'profile'];
+let currentTabIdx = 0;
+
+document.addEventListener('touchstart', (e) => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+}, { passive: true });
+
+document.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    // Only trigger if horizontal swipe > 80px and more horizontal than vertical
+    if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        if (dx < 0 && currentTabIdx < tabs.length - 1) {
+            currentTabIdx++;
+            switchTab(tabs[currentTabIdx]);
+        } else if (dx > 0 && currentTabIdx > 0) {
+            currentTabIdx--;
+            switchTab(tabs[currentTabIdx]);
+        }
+    }
+}, { passive: true });
+
+// ═══ ACCESSIBILITY: Triple-tap for status ═══
+let tapTimes = [];
+document.addEventListener('click', () => {
+    const now = Date.now();
+    tapTimes.push(now);
+    tapTimes = tapTimes.filter(t => now - t < 800);
+    if (tapTimes.length >= 3) {
+        tapTimes = [];
+        const status = capturedImageData ? "Photo captured." : "No photo yet.";
+        const listStatus = shoppingList.length > 0 ? ` Shopping list: ${shoppingList.join(", ")}.` : "";
+        const budgetStatus = budget > 0 ? ` Budget: $${budget.toFixed(2)}.` : "";
+        announce(`${status}${listStatus}${budgetStatus} On ${tabs[currentTabIdx]} tab.`, true);
+    }
+});
 </script>
 
 </body>
