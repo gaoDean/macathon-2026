@@ -1,0 +1,20 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Model weights (too big for git)
+*.pt
+*.onnx
+*.mlpackage
+
+# Test images (not needed in repo)
+*.jpg
+*.png
+test_outputs/
+
+# Environment / secrets
+.env
+
+# OS
+.DS_Store
