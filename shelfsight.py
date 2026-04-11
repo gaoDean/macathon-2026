@@ -591,57 +591,64 @@ def main():
                 print("  ❌ No camera available.")
                 sys.exit(1)
         
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)  # Higher res for better text reading
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        # Reduce buffer so we always get the latest frame (reduces lag)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         print(f"  📹 Camera ready: {actual_w}x{actual_h}")
     
-    # Pre-run YOLOE on the frame
-    print("  ⏳ Running YOLOE detection...")
-    if static_image:
-        frame_for_detect = static_frame.copy()
-    else:
-        _, frame_for_detect = cap.read()
+    # Get an initial frame (with retries for Continuity Camera startup)
+    current_frame = None
+    for _ in range(30):
+        if static_image:
+            current_frame = static_frame.copy()
+            break
+        ret, current_frame = cap.read()
+        if ret and current_frame is not None:
+            break
+        time.sleep(0.1)
     
-    detections, yoloe_ms = detector.detect(frame_for_detect)
+    if current_frame is None:
+        print("  ❌ Could not get a frame from camera.")
+        sys.exit(1)
+    
+    # Initial detection on first frame
+    print("  ⏳ Running initial detection...")
+    detections, yoloe_ms = detector.detect(current_frame)
     yoloe_summary = detector.summarize(detections)
     print(f"  ✓ YOLOE: {len(detections)} objects in {yoloe_ms:.0f}ms")
     
-    # Pre-run OCR
-    print("  ⏳ Running OCR text extraction...")
-    ocr_summary = ocr.extract(frame_for_detect)
-    if ocr_summary:
-        print(f"  ✓ OCR: {ocr_summary.split(chr(10))[0]}")
-    else:
-        print("  ✓ OCR: no text found")
+    ocr_summary = ""  # OCR runs on-demand per question, not upfront
     
     print(f"\n  🎤 Ask me anything. Say 'end' to quit.")
     print(f"  💬 I remember our conversation — ask follow-up questions!")
-    speak("ShelfSight is ready. I can see the shelf. Ask me anything.")
+    speak("ShelfSight is ready. Point the camera and ask me anything.")
     
     while True:
-        # Get current frame
+        # Show live preview (NO detection here — just raw camera feed, fast!)
         if static_image:
             current_frame = static_frame.copy()
         else:
-            ret, current_frame = cap.read()
-            if not ret:
-                continue
-            # Re-run YOLOE on new camera frame
-            detections, _ = detector.detect(current_frame)
-            yoloe_summary = detector.summarize(detections)
+            # Flush buffer to get latest frame (reduces lag)
+            for _ in range(3):
+                ret, f = cap.read()
+                if ret and f is not None:
+                    current_frame = f
         
-        # Draw YOLOE boxes + status
-        display = detector.draw(current_frame.copy(), detections)
-        display = draw_status(display, "LISTENING", "Speak now...", len(detections))
+        if current_frame is None:
+            continue
+        
+        # Draw status on preview (no YOLOE boxes during preview — too slow)
+        display = draw_status(current_frame.copy(), "LISTENING", "Speak now...", 0)
         cv2.imshow("ShelfSight", display)
         cv2.waitKey(1)
         
         # Chime to indicate listening
         chime()
         
-        # Listen
+        # Listen for voice
         question = listen()
         
         if question is None:
@@ -672,23 +679,33 @@ def main():
             speak("Got it, starting fresh. What do you see?")
             continue
         
-        # Snap frame for Gemini
-        if not static_image:
-            _, current_frame = cap.read()
-            detections, _ = detector.detect(current_frame)
-            yoloe_summary = detector.summarize(detections)
+        # ── SNAPSHOT: Capture fresh frame for analysis ──
+        display = draw_status(current_frame.copy(), "THINKING", f'"{question}"', 0)
+        cv2.imshow("ShelfSight", display)
+        cv2.waitKey(1)
         
-        # Show THINKING state
-        display = detector.draw(current_frame.copy(), detections)
+        # Get the freshest possible frame
+        snapshot = current_frame
+        if not static_image:
+            for _ in range(5):  # flush buffer
+                ret, f = cap.read()
+                if ret and f is not None:
+                    snapshot = f
+        
+        # NOW run YOLOE + OCR on the snapshot (only when user asks)
+        print("  ⏳ Analyzing frame...")
+        detections, _ = detector.detect(snapshot)
+        yoloe_summary = detector.summarize(detections)
+        ocr_summary = ocr.extract(snapshot)
+        
+        # Show detection results on snapshot
+        display = detector.draw(snapshot.copy(), detections)
         display = draw_status(display, "THINKING", f'"{question}"', len(detections))
         cv2.imshow("ShelfSight", display)
         cv2.waitKey(1)
         
-        # Encode at HIGH quality so text/prices are readable
-        _, jpeg = cv2.imencode('.jpg', current_frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
-        
-        # Run OCR on the frame for this query
-        ocr_summary = ocr.extract(current_frame)
+        # Encode at high quality for Gemini
+        _, jpeg = cv2.imencode('.jpg', snapshot, [cv2.IMWRITE_JPEG_QUALITY, 95])
         
         try:
             response, elapsed, model = ask_gemini_with_ocr(
