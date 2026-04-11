@@ -2,7 +2,7 @@
 //  ContentView.swift
 //  pepperonipizza
 //
-//  Real-time segmentation MVP
+//  Real-time Target Finder with Proximity Feedback
 //
 
 import SwiftUI
@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var isDetecting = false
     @StateObject private var pipelineManager = PipelineManager()
     @StateObject private var memoryMonitor = MemoryMonitor()
+    
     var body: some View {
         Group {
             if isDetecting {
@@ -66,11 +67,11 @@ struct PromptView: View {
                 Text("🔍")
                     .font(.system(size: 64))
 
-                Text("What do you want to find?")
+                Text("Target Finder")
                     .font(.system(size: 28, weight: .bold))
                     .foregroundColor(.white)
 
-                TextField("e.g. person, car, dog...", text: $searchText)
+                TextField("What do you want to find?", text: $searchText)
                     .textFieldStyle(.plain)
                     .submitLabel(.go)
                     .onSubmit {
@@ -118,16 +119,22 @@ struct DetectionView: View {
             YOLOCamera(
                 searchText: searchText,
                 controller: pipelineManager.cameraController,
-                onResult: { _ in }
+                onResult: { result in
+                    pipelineManager.updateTarget(with: result)
+                }
             )
             .ignoresSafeArea()
 
+            // HUD Overlays
             VStack {
                 HStack {
-                    Button(action: onBack) {
+                    Button(action: {
+                        pipelineManager.stopScanning()
+                        onBack()
+                    }) {
                         HStack(spacing: 6) {
                             Image(systemName: "chevron.left")
-                            Text("Back")
+                            Text("Stop")
                         }
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.white)
@@ -137,12 +144,57 @@ struct DetectionView: View {
                         .cornerRadius(20)
                     }
                     Spacer()
+                    
+                    Text(searchText.uppercased())
+                        .font(.system(size: 14, weight: .black, design: .monospaced))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.blue)
+                        .cornerRadius(6)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
                 Spacer()
+                
+                // Centering HUD (Crosshair)
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                        .frame(width: 40, height: 40)
+                    
+                    Rectangle()
+                        .fill(Color.white.opacity(0.5))
+                        .frame(width: 1, height: 20)
+                    
+                    Rectangle()
+                        .fill(Color.white.opacity(0.5))
+                        .frame(width: 20, height: 1)
+                }
+                
+                Spacer()
+                
+                // Proximity Indicator
+                if let detection = pipelineManager.filteredDetection {
+                    VStack(spacing: 8) {
+                        Text("TARGET FOUND")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.green)
+                            .shadow(radius: 2)
+                        
+                        ProgressView(value: detection.confidence)
+                            .progressViewStyle(LinearProgressViewStyle(tint: .green))
+                            .frame(width: 120)
+                            .background(Color.black.opacity(0.3))
+                            .cornerRadius(2)
+                    }
+                    .padding(.bottom, 60)
+                }
             }
+        }
+        .onAppear {
+            pipelineManager.startScanning(for: searchText)
         }
     }
 }
