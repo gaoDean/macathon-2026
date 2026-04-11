@@ -100,7 +100,7 @@ class PipelineManager: ObservableObject {
         let magnitude = area * pow(Float(centering), 2) * detection.confidence
 
         // Map to [0, 1] - boosting significantly to be noticeable
-        let intensity = min(1.0, magnitude * 100.0)
+        let intensity = min(0.2, magnitude * 40.0)
         let sharpness = Float(centering) // Crisper when centered
 
         // print("[Haptics] Magnitude: \(magnitude), Intensity: \(intensity), Sharpness: \(sharpness)")

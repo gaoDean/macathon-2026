@@ -9,7 +9,7 @@
 import os
 from ultralytics import YOLOE
 
-MODEL = "yoloe-26s-seg.pt"
+MODEL = "yoloe-26m-seg.pt"
 
 def export_model():
     """

@@ -231,8 +231,8 @@ public class BasePredictor: Predictor, @unchecked Sendable {
           // print("[DEBUG-BasePredictor] No 'nms' key in metadata, defaulting requiresNMS=true")
         }
         // print("[DEBUG-BasePredictor] All metadata keys: \(userDefined.keys.sorted())")
-        for (k, v) in userDefined {
-          let preview = v.count > 100 ? String(v.prefix(100)) + "..." : v
+        for (_, v) in userDefined {
+          let _ = v.count > 100 ? String(v.prefix(100)) + "..." : v
           // print("[DEBUG-BasePredictor]   \(k) = \(preview)")
         }
 

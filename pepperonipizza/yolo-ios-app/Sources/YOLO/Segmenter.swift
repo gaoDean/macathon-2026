@@ -101,7 +101,7 @@ public class Segmenter: BasePredictor, @unchecked Sendable {
         inputHeight: self.modelInputSize.height,
         threshold: 0.5,
         returnIndividualMasks: false
-      ) as? (CGImage?, [[[Float]]]?) {
+      ) {
 
         let maskResults = Masks(masks: processedMasks.1 ?? [], combinedMask: processedMasks.0)
         let result = YOLOResult(
@@ -114,6 +114,7 @@ public class Segmenter: BasePredictor, @unchecked Sendable {
         self.isUpdating = false
       }
     } else {
+      self.isUpdating = false
       // print("[DEBUG-Segmenter] WARNING: request.results is NOT [VNCoreMLFeatureValueObservation]")
       // print("[DEBUG-Segmenter]   results type: \(type(of: request.results))")
       // print("[DEBUG-Segmenter]   results count: \(request.results?.count ?? -1)")
