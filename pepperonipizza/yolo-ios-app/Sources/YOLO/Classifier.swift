@@ -111,7 +111,7 @@ public class Classifier: BasePredictor, @unchecked Sendable {
       names: labels)
 
     self.currentOnResultsListener?.on(result: result)
-
+    self.isUpdating = false
   }
 
   public override func predictOnImage(image: CIImage) -> YOLOResult {

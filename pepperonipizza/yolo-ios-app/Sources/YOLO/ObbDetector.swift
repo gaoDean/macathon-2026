@@ -47,7 +47,12 @@ public class ObbDetector: BasePredictor, @unchecked Sendable {
           result: YOLOResult(
             orig_shape: inputSize, boxes: [], obb: obbResults, speed: self.t2, fps: 1 / self.t4,
             names: labels))
+        self.isUpdating = false
+      } else {
+        self.isUpdating = false
       }
+    } else {
+      self.isUpdating = false
     }
   }
 

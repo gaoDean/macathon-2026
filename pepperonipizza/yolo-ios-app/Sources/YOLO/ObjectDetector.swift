@@ -65,6 +65,8 @@ public class ObjectDetector: BasePredictor, @unchecked Sendable {
       let prediction = results.first?.featureValue.multiArrayValue
     {
       boxes = processRawResults(prediction)
+    } else {
+      self.isUpdating = false
     }
 
     // Measure FPS
@@ -79,6 +81,7 @@ public class ObjectDetector: BasePredictor, @unchecked Sendable {
       orig_shape: inputSize, boxes: boxes, speed: self.t2, fps: 1 / self.t4, names: labels)
 
     self.currentOnResultsListener?.on(result: result)
+    self.isUpdating = false
   }
 
   /// Processes a static image and returns object detection results.

@@ -42,7 +42,12 @@ public class PoseEstimator: BasePredictor, @unchecked Sendable {
           orig_shape: inputSize, boxes: boxes, masks: nil, probs: nil, keypointsList: keypointsList,
           annotatedImage: nil, speed: self.t2, fps: 1 / self.t4, names: labels)
         self.currentOnResultsListener?.on(result: result)
+        self.isUpdating = false
+      } else {
+        self.isUpdating = false
       }
+    } else {
+      self.isUpdating = false
     }
   }
 
