@@ -32,4 +32,6 @@ DerivedData/
 *.xcworkspace/xcuserdata/
 .xcworkspace/
 .swiftpm/
-Package.resolved
+Package.
+
+xuserdata
