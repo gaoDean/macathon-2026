@@ -497,13 +497,13 @@
 
 <!-- Tab navigation -->
 <nav class="tab-bar" role="tablist" aria-label="App sections">
-    <button class="tab-btn active" role="tab" aria-selected="true" onclick="switchTab('camera')" id="tabCamera">📸 Camera</button>
-    <button class="tab-btn" role="tab" aria-selected="false" onclick="switchTab('list')" id="tabList">🛒 List</button>
-    <button class="tab-btn" role="tab" aria-selected="false" onclick="switchTab('profile')" id="tabProfile">👤 Profile</button>
+    <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="panelCamera" onclick="switchTab('camera')" id="tabCamera">📸 Camera</button>
+    <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panelList" onclick="switchTab('list')" id="tabList">🛒 List</button>
+    <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panelProfile" onclick="switchTab('profile')" id="tabProfile">👤 Profile</button>
 </nav>
 
 <!-- ═══════════ CAMERA TAB ═══════════ -->
-<div class="tab-panel active" id="panelCamera" role="tabpanel">
+<div class="tab-panel active" id="panelCamera" role="tabpanel" aria-labelledby="tabCamera">
     
     <!-- Camera viewfinder -->
     <div class="camera-container" role="img" aria-label="Camera viewfinder. Double-tap to take a picture.">
@@ -609,11 +609,11 @@
 </div>
 
 <!-- ═══════════ LIST TAB ═══════════ -->
-<div class="tab-panel" id="panelList" role="tabpanel">
+<div class="tab-panel" id="panelList" role="tabpanel" aria-labelledby="tabList">
     
     <!-- Shopping List -->
     <div class="card open">
-        <div class="card-header" onclick="toggleCard(this)" aria-label="Shopping list section">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Shopping list section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">🛒 Shopping List</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -630,7 +630,7 @@
     
     <!-- Budget Tracker -->
     <div class="card open">
-        <div class="card-header" onclick="toggleCard(this)" aria-label="Budget tracker section">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Budget tracker section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">🧾 Budget Tracker</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -651,7 +651,7 @@
     
     <!-- Receipt Scanner -->
     <div class="card open">
-        <div class="card-header" onclick="toggleCard(this)" aria-label="Receipt scanner section">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Receipt scanner section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">🧾 Scan Receipt</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -677,7 +677,7 @@
     
     <!-- History -->
     <div class="card">
-        <div class="card-header" onclick="toggleCard(this)" aria-label="Conversation history">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="false" aria-label="Conversation history" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">💬 History</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -690,7 +690,7 @@
 </div>
 
 <!-- ═══════════ PROFILE TAB ═══════════ -->
-<div class="tab-panel" id="panelProfile" role="tabpanel">
+<div class="tab-panel" id="panelProfile" role="tabpanel" aria-labelledby="tabProfile">
     
     <div style="font-size:14px;color:var(--text-dim);margin-bottom:12px;">
         The AI uses your profile to give personalised recommendations.<br>
@@ -699,7 +699,7 @@
     
     <!-- Allergies -->
     <div class="card open">
-        <div class="card-header" onclick="toggleCard(this)">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Allergies section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">🚨 My Allergies</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -717,7 +717,7 @@
     
     <!-- Dietary -->
     <div class="card open">
-        <div class="card-header" onclick="toggleCard(this)">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Dietary preferences section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">🍽️ Dietary Preferences</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -739,7 +739,7 @@
     
     <!-- Budget Limit -->
     <div class="card open">
-        <div class="card-header" onclick="toggleCard(this)">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Budget limit section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">💰 Budget Limit</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -757,7 +757,7 @@
     
     <!-- Notes -->
     <div class="card open">
-        <div class="card-header" onclick="toggleCard(this)">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Other preferences section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">📝 Other Preferences</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -774,7 +774,7 @@
     
     <!-- Voice speed & contrast -->
     <div class="card open">
-        <div class="card-header" onclick="toggleCard(this)">
+        <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Accessibility settings" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
             <div class="card-title">⚙️ Accessibility</div>
             <span class="card-toggle">▼</span>
         </div>
@@ -1067,6 +1067,18 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         // Voice commands
         if (lower.includes("scan barcode") || lower.includes("scan the barcode") || lower.includes("read barcode")) { scanBarcode(); return; }
         if (lower.includes("scan receipt") || lower.includes("scan my receipt") || lower.includes("read receipt")) { switchTab('list'); document.getElementById('receiptInput').click(); return; }
+        if (lower.includes("help") || lower.includes("what can i say") || lower.includes("commands")) {
+            announce("Here are voice commands you can use. " +
+                "Take a picture, or capture. " +
+                "Find milk, or where is the yoghurt. " +
+                "What's on special. Which is best value. " +
+                "Scan barcode. Scan receipt. " +
+                "Add milk to list. Add 4.50 to budget. " +
+                "What's my total. " +
+                "New picture or retake. " +
+                "Or just ask any question about what you see.", true);
+            return;
+        }
         if (lower.includes("take a picture") || lower.includes("capture") || lower.includes("snap")) { if (!capturedImageData) capture(); return; }
         if (lower.includes("new picture") || lower.includes("retake")) { resetCapture(); return; }
         if (lower.includes("add") && lower.includes("to list")) {
