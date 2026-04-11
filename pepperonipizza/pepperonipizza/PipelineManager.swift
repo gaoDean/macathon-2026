@@ -62,9 +62,9 @@ class PipelineManager: ObservableObject {
         isPaused = true
         
         let frozenResult = latestResult
-        cameraController.pause()
+        cameraController.pauseInference()
         
-        cameraController.capturePhoto { [weak self] photo in
+        cameraController.capturePhoto(includingOverlays: false) { [weak self] photo in
             guard let self = self else { return }
             let captureTime = CACurrentMediaTime()
             print("[Pipeline] Photo captured in \(String(format: "%.2f", captureTime - startTime))s")
@@ -148,7 +148,7 @@ class PipelineManager: ObservableObject {
     }
     
     func resumeCamera() {
-        cameraController.resume()
+        cameraController.resumeInference()
         isPaused = false
         croppedImages = []
         formattedOCRResult = nil
