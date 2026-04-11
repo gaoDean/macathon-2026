@@ -54,6 +54,9 @@ class PipelineManager: ObservableObject {
     
     func takePictureAndProcess(latestResult: YOLOResult?) {
         guard !isCapturing else { return }
+        print("[Pipeline] Starting capture and process pipeline...")
+        let startTime = CACurrentMediaTime()
+        
         isCapturing = true
         isPaused = true
         
@@ -62,16 +65,22 @@ class PipelineManager: ObservableObject {
         
         cameraController.capturePhoto { [weak self] photo in
             guard let self = self else { return }
+            let captureTime = CACurrentMediaTime()
+            print("[Pipeline] Photo captured in \(String(format: "%.2f", captureTime - startTime))s")
+            
             defer { self.isCapturing = false }
             
             guard let photo = photo, let frozenResult = frozenResult else {
-                print("[PipelineManager] No photo or no detections available")
+                print("[Pipeline] Error: No photo or no detections available")
                 return
             }
             
+            print("[Pipeline] Extracting \(frozenResult.boxes.count) bounding box images...")
             var crops = extractBoundingBoxImages(from: photo, result: frozenResult)
             
             // Run Vision OCR on each crop
+            print("[Pipeline] Running Vision OCR on \(crops.count) crops...")
+            let ocrStartTime = CACurrentMediaTime()
             let dispatchGroup = DispatchGroup()
             for i in 0..<crops.count {
                 dispatchGroup.enter()
@@ -84,23 +93,30 @@ class PipelineManager: ObservableObject {
             }
             
             dispatchGroup.notify(queue: .main) {
+                let ocrEndTime = CACurrentMediaTime()
+                print("[Pipeline] OCR completed in \(String(format: "%.2f", ocrEndTime - ocrStartTime))s")
                 self.croppedImages = crops
                 
                 // Construct combined string for LLM
                 let combinedText = crops.compactMap { $0.recognizedText }.joined(separator: "\n")
                 if !combinedText.isEmpty {
-                    self.formatWithLLM(ocrText: combinedText)
+                    print("[Pipeline] Combined OCR text length: \(combinedText.count) chars")
+                    self.formatWithLLM(ocrText: combinedText, pipelineStartTime: startTime)
+                } else {
+                    print("[Pipeline] No text found in crops, skipping LLM.")
                 }
             }
         }
     }
     
-    private func formatWithLLM(ocrText: String) {
+    private func formatWithLLM(ocrText: String, pipelineStartTime: Double) {
         guard let session = self.chatSession else {
-            print("[PipelineManager] Chat session not yet initialized")
+            print("[Pipeline] Warning: Chat session not yet initialized. LLM correction skipped.")
             return
         }
         
+        print("[Pipeline] Sending to LLM (Bonsai)...")
+        let llmStartTime = CACurrentMediaTime()
         isProcessingLLM = true
         
         let prompt = """
@@ -115,11 +131,16 @@ class PipelineManager: ObservableObject {
         Task {
             do {
                 let response = try await session.respond(to: prompt)
+                let llmEndTime = CACurrentMediaTime()
+                
                 self.formattedOCRResult = response
                 self.isProcessingLLM = false
-                print("[PipelineManager] LLM formatted output: \(response)")
+                
+                print("[Pipeline] LLM Response received in \(String(format: "%.2f", llmEndTime - llmStartTime))s")
+                print("[Pipeline] Total Pipeline Duration: \(String(format: "%.2f", llmEndTime - pipelineStartTime))s")
+                print("[Pipeline] FINAL OUTPUT: \(response)")
             } catch {
-                print("[PipelineManager] Error generating LLM response: \(error)")
+                print("[Pipeline] LLM Error: \(error)")
                 self.isProcessingLLM = false
             }
         }
