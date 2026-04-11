@@ -349,6 +349,70 @@ class OCRProcessor:
         return "\n".join(lines)
 
 
+# ── Barcode Scanner ─────────────────────────────────────
+class BarcodeScanner:
+    """Detect barcodes/QR codes using Apple Vision framework."""
+    def __init__(self):
+        self.available = False
+    
+    def load(self):
+        try:
+            import Vision
+            self.available = True
+            print("  ✓ Barcode scanner: Apple Vision ready")
+        except ImportError:
+            print("  ⚠ Barcode scanner: not available")
+    
+    def scan(self, frame):
+        """Scan frame for barcodes. Returns list of {type, data, position}."""
+        if not self.available:
+            return []
+        
+        import Vision
+        import Cocoa
+        
+        _, jpeg = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        ns_data = Cocoa.NSData.dataWithBytes_length_(jpeg.tobytes(), len(jpeg.tobytes()))
+        ns_image = Cocoa.NSImage.alloc().initWithData_(ns_data)
+        
+        if ns_image is None:
+            return []
+        
+        cgimg = ns_image.CGImageForProposedRect_context_hints_(None, None, None)
+        if cgimg is None or cgimg[0] is None:
+            return []
+        
+        handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(cgimg[0], None)
+        request = Vision.VNDetectBarcodesRequest.alloc().init()
+        
+        success, _ = handler.performRequests_error_([request], None)
+        if not success:
+            return []
+        
+        barcodes = []
+        for r in request.results():
+            data = r.payloadStringValue()
+            if data:
+                bbox = r.boundingBox()
+                h_pos = "left" if bbox.origin.x < 0.33 else ("center" if bbox.origin.x < 0.66 else "right")
+                v_pos = "top" if bbox.origin.y > 0.66 else ("middle" if bbox.origin.y > 0.33 else "bottom")
+                barcodes.append({
+                    "type": str(r.symbology()).split(".")[-1],
+                    "data": data,
+                    "position": f"{h_pos}-{v_pos}",
+                    "confidence": r.confidence(),
+                })
+        return barcodes
+    
+    def format_summary(self, barcodes):
+        if not barcodes:
+            return ""
+        lines = [f"Barcodes detected ({len(barcodes)}):"]
+        for b in barcodes:
+            lines.append(f"  - {b['type']}: {b['data']} ({b['confidence']:.0%}) at {b['position']}")
+        return "\n".join(lines)
+
+
 # ── Conversation Memory ─────────────────────────────────
 class ConversationMemory:
     """Keeps track of previous Q&A so the LLM can handle follow-ups."""
@@ -418,8 +482,8 @@ def ask_gemini(image_bytes, question, yoloe_summary="", memory=None):
     raise Exception("All models quota-exhausted. Wait a minute and try again.")
 
 
-def ask_gemini_with_ocr(image_bytes, question, yoloe_summary="", ocr_summary="", memory=None, shopping_list=None):
-    """Enhanced version that includes OCR data and shopping list."""
+def ask_gemini_with_ocr(image_bytes, question, yoloe_summary="", ocr_summary="", memory=None, shopping_list=None, barcode_summary=""):
+    """Enhanced: includes OCR, shopping list, and barcode data."""
     from google import genai
     from google.genai import types
     
@@ -432,6 +496,8 @@ def ask_gemini_with_ocr(image_bytes, question, yoloe_summary="", ocr_summary="",
         prompt += f"\n\n--- OCR Text Data ---\n{ocr_summary}\n---"
     if shopping_list:
         prompt += shopping_list.format_for_prompt()
+    if barcode_summary:
+        prompt += f"\n\n--- Barcode Data ---\n{barcode_summary}\n---"
     if memory:
         prompt += memory.format()
     prompt += f"\n\nUser's current question: {question}"
@@ -646,7 +712,7 @@ def select_camera():
 # ── Main ────────────────────────────────────────────────
 def main():
     print("=" * 60)
-    print("  🦯 ShelfSight v4 — iPhone Camera + AI Vision")
+    print("  \U0001f9af ShelfSight v5 \u2014 AI Grocery Assistant")
     print("=" * 60)
     
     # Init conversation memory
@@ -660,6 +726,10 @@ def main():
     # Init OCR
     ocr = OCRProcessor()
     ocr.load()
+    
+    # Init barcode scanner
+    barcode_scanner = BarcodeScanner()
+    barcode_scanner.load()
     
     # Parse args
     static_image = None
@@ -872,11 +942,15 @@ def main():
                 if ret and f is not None:
                     snapshot = f
         
-        # Run detection + OCR on snapshot
-        print("  ⏳ Analyzing...")
+        # Run detection + OCR + barcodes on snapshot
+        print("  \u23f3 Analyzing...")
         detections, _ = detector.detect(snapshot)
         yoloe_summary = detector.summarize(detections)
         ocr_summary = ocr.extract(snapshot)
+        barcodes = barcode_scanner.scan(snapshot)
+        barcode_summary = barcode_scanner.format_summary(barcodes)
+        if barcodes:
+            print(f"  \U0001f4e6 Found {len(barcodes)} barcode(s)!")
         det_count = len(detections)
         
         # Show detection overlay
@@ -888,9 +962,14 @@ def main():
         # Send to Gemini
         _, jpeg = cv2.imencode('.jpg', snapshot, [cv2.IMWRITE_JPEG_QUALITY, 95])
         
+        # Handle 'scan shelf' or 'scan' commands
+        is_scan = question.lower().strip() in ["scan", "scan shelf", "scan this shelf", "what's here", "what do you see", "describe"]
+        if is_scan:
+            question = "List EVERY product you can see on this shelf. For each one, give: the product name, brand, price if visible, and position. Be thorough."
+        
         try:
             response, elapsed, model = ask_gemini_with_ocr(
-                jpeg.tobytes(), question, yoloe_summary, ocr_summary, memory, shopping_list
+                jpeg.tobytes(), question, yoloe_summary, ocr_summary, memory, shopping_list, barcode_summary
             )
             print(f"  🤖 [{model}, {elapsed:.0f}ms]: {response[:120]}...")
             

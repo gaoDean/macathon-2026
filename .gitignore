@@ -18,3 +18,5 @@ test_outputs/
 
 # OS
 .DS_Store
+mobileclip2_b.ts
+test_shelf_*.py
