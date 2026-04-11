@@ -36,3 +36,4 @@ Package.
 .build/
 
 xuserdata
+.worktrees/
