@@ -149,13 +149,22 @@ struct DetectionView: View {
                         pipelineManager.takePictureAndProcess(latestResult: latestResult)
                         showCroppedSheet = true
                     }) {
-                        Text("Take Picture")
-                            .font(.headline)
-                            .padding()
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .cornerRadius(10)
+                        HStack {
+                            if !pipelineManager.isModelLoaded {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    .padding(.trailing, 4)
+                            }
+                            Text(pipelineManager.isModelLoaded ? "Take Picture" : "Loading Model...")
+                        }
+                        .font(.headline)
+                        .padding()
+                        .frame(minWidth: 140)
+                        .background(pipelineManager.isModelLoaded ? Color.blue : Color.gray)
+                        .foregroundColor(.white)
+                        .cornerRadius(10)
                     }
+                    .disabled(!pipelineManager.isModelLoaded)
 
                     Button(action: {
                         pipelineManager.resumeCamera()

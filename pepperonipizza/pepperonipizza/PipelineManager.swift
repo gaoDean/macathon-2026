@@ -22,17 +22,24 @@ class PipelineManager: ObservableObject {
     @Published var isProcessingLLM = false
     
     // MLX LLM Session
+    @Published var isModelLoaded = false
+    private var modelLoadingTask: Task<Void, Never>?
     private var modelContainer: ModelContainer?
     private var chatSession: ChatSession?
     
     init() {
         // Load the model in the background
-        Task {
+        modelLoadingTask = Task {
             await loadModel()
         }
     }
     
     private func loadModel() async {
+        defer {
+            Task { @MainActor in
+                isModelLoaded = true
+            }
+        }
         do {
             // Note: Bonsai-1.7B-mlx-1bit must be available as a folder reference in the project bundle
             guard let modelURL = Bundle.main.url(forResource: "Bonsai-1.7B-mlx-1bit", withExtension: nil) else {
@@ -111,32 +118,35 @@ class PipelineManager: ObservableObject {
     }
     
     private func formatWithLLM(ocrText: String, pipelineStartTime: Double) {
-        guard let session = self.chatSession else {
-            print("[Pipeline] Warning: Chat session not yet initialized. LLM correction skipped.")
-            return
-        }
-        
-        print("[Pipeline] Sending to LLM (Bonsai)...")
-        let llmStartTime = CACurrentMediaTime()
-        isProcessingLLM = true
-        
-        let prompt = """
-        You are a helpful assistant. I have performed OCR on a bunch of regions from an image, but the text might be disjointed, contain garbled words, or lack correct spacing.
-        
-        Here are the OCR results:
-        \(ocrText)
-        
-        Please correct any obvious OCR errors and output a simplified, grammatically correct and formatted version.
-        """
-        
         Task {
+            // Wait for model loading if it is still in progress
+            _ = await modelLoadingTask?.value
+
+            guard let session = self.chatSession else {
+                print("[Pipeline] Warning: Chat session not yet initialized or failed. LLM correction skipped.")
+                return
+            }
+
+            print("[Pipeline] Sending to LLM (Bonsai)...")
+            let llmStartTime = CACurrentMediaTime()
+            isProcessingLLM = true
+
+            let prompt = """
+            You are a helpful assistant. I have performed OCR on a bunch of regions from an image, but the text might be disjointed, contain garbled words, or lack correct spacing.
+
+            Here are the OCR results:
+            \(ocrText)
+
+            Please correct any obvious OCR errors and output a simplified, grammatically correct and formatted version.
+            """
+
             do {
                 let response = try await session.respond(to: prompt)
                 let llmEndTime = CACurrentMediaTime()
-                
+
                 self.formattedOCRResult = response
                 self.isProcessingLLM = false
-                
+
                 print("[Pipeline] LLM Response received in \(String(format: "%.2f", llmEndTime - llmStartTime))s")
                 print("[Pipeline] Total Pipeline Duration: \(String(format: "%.2f", llmEndTime - pipelineStartTime))s")
                 print("[Pipeline] FINAL OUTPUT: \(response)")
@@ -145,8 +155,7 @@ class PipelineManager: ObservableObject {
                 self.isProcessingLLM = false
             }
         }
-    }
-    
+    }    
     func resumeCamera() {
         cameraController.resumeInference()
         isPaused = false
