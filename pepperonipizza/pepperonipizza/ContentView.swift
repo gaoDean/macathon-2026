@@ -183,7 +183,7 @@ struct DetectionView: View {
         }
         .sheet(isPresented: $showCroppedSheet) {
             CroppedImagesView(
-                croppedImages: pipelineManager.croppedImages,
+                pipelineManager: pipelineManager,
                 onDismiss: {
                     showCroppedSheet = false
                 }
@@ -195,19 +195,50 @@ struct DetectionView: View {
 // MARK: - Cropped Images Review View
 
 struct CroppedImagesView: View {
-    let croppedImages: [CroppedDetection]
+    @ObservedObject var pipelineManager: PipelineManager
     var onDismiss: () -> Void
 
     var body: some View {
         NavigationView {
             ScrollView {
                 LazyVStack(spacing: 16) {
-                    Text("\(croppedImages.count) regions captured")
+                    if pipelineManager.isProcessingLLM {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                            Text("Bonsai is correcting text...")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(12)
+                    } else if let result = pipelineManager.formattedOCRResult {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("LLM Correction")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(.blue)
+                            
+                            Text(result)
+                                .font(.system(size: 16, weight: .medium, design: .serif))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.blue.opacity(0.1))
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.blue.opacity(0.3), lineWidth: 1)
+                        )
+                    }
+
+                    Text("\(pipelineManager.croppedImages.count) regions captured")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                         .padding(.top, 8)
 
-                    ForEach(croppedImages) { crop in
+                    ForEach(pipelineManager.croppedImages) { crop in
                         VStack(alignment: .leading, spacing: 8) {
                             // Cropped image
                             Image(uiImage: crop.image)

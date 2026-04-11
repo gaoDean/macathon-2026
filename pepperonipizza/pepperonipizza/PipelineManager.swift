@@ -84,7 +84,11 @@ class PipelineManager: ObservableObject {
                 using: TokenizersLoader()
             )
             self.modelContainer = container
-            self.chatSession = ChatSession(container)
+            
+            // Set explicit generation parameters
+            let params = GenerateParameters(maxTokens: 256, temperature: 0.7)
+            self.chatSession = ChatSession(container, generateParameters: params)
+            
             print("[PipelineManager] Bonsai local model successfully loaded from \(finalURL.lastPathComponent)!")
         } catch {
             print("[PipelineManager] Failed to load local model: \(error)")
@@ -158,7 +162,7 @@ class PipelineManager: ObservableObject {
                 return
             }
 
-            print("[Pipeline] Sending to LLM (Bonsai)...")
+            print("[Pipeline] LLM Session is ready. Preparing prompt...")
             let llmStartTime = CACurrentMediaTime()
             isProcessingLLM = true
 
@@ -170,19 +174,41 @@ class PipelineManager: ObservableObject {
 
             Please correct any obvious OCR errors and output a simplified, grammatically correct and formatted version.
             """
+            
+            print("[Pipeline] Sending prompt to LLM (Bonsai). Length: \(prompt.count) chars.")
+            // print("[Pipeline] PROMPT: \n\(prompt)") // Optional: Uncomment for full prompt debugging
 
             do {
-                let response = try await session.respond(to: prompt)
-                let llmEndTime = CACurrentMediaTime()
+                print("[Pipeline] Awaiting session.streamResponse(to:)...")
+                var combinedResponse = ""
+                let streamStartTime = CACurrentMediaTime()
+                var firstTokenReceived = false
+                var tokenCount = 0
 
-                self.formattedOCRResult = response
+                for try await chunk in session.streamResponse(to: prompt) {
+                    tokenCount += 1
+                    if !firstTokenReceived {
+                        let ttft = CACurrentMediaTime() - streamStartTime
+                        print("[Pipeline] First token received in \(String(format: "%.2f", ttft))s")
+                        firstTokenReceived = true
+                    }
+                    
+                    print("[Pipeline] Chunk #\(tokenCount): '\(chunk)'")
+                    combinedResponse += chunk
+                }
+                
+                let llmEndTime = CACurrentMediaTime()
+                print("[Pipeline] Stream completed successfully. Total tokens: \(tokenCount), total chars: \(combinedResponse.count)")
+
+                self.formattedOCRResult = combinedResponse
                 self.isProcessingLLM = false
 
                 print("[Pipeline] LLM Response received in \(String(format: "%.2f", llmEndTime - llmStartTime))s")
                 print("[Pipeline] Total Pipeline Duration: \(String(format: "%.2f", llmEndTime - pipelineStartTime))s")
-                print("[Pipeline] FINAL OUTPUT: \(response)")
+                print("[Pipeline] FINAL OUTPUT: \(combinedResponse)")
             } catch {
-                print("[Pipeline] LLM Error: \(error)")
+                print("[Pipeline] LLM Error caught: \(error.localizedDescription)")
+                print("[Pipeline] Error details: \(error)")
                 self.isProcessingLLM = false
             }
         }
