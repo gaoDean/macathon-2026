@@ -170,47 +170,141 @@ class YOLOEDetector:
 
 # ── OCR Pre-Processing ──────────────────────────────────
 class OCRProcessor:
-    """Extracts text from images to supplement Gemini's vision."""
+    """Extracts text from images. Uses Apple Vision (fast) + EasyOCR (thorough)."""
     def __init__(self):
-        self.reader = None
+        self.use_apple_vision = False
+        self.easyocr_reader = None
     
     def load(self):
-        import easyocr
-        print("  ⏳ Loading OCR engine...")
-        self.reader = easyocr.Reader(['en'], gpu=False, verbose=False)
-        print("  ✓ OCR loaded")
+        # Try Apple Vision first (macOS native, much faster)
+        try:
+            import Vision
+            import Cocoa
+            self.use_apple_vision = True
+            print("  ✓ OCR: Apple Vision framework loaded")
+        except ImportError:
+            pass
+        
+        # Also load EasyOCR as supplement
+        try:
+            import easyocr
+            print("  ⏳ Loading EasyOCR engine...")
+            self.easyocr_reader = easyocr.Reader(['en'], gpu=False, verbose=False)
+            print("  ✓ OCR: EasyOCR loaded")
+        except ImportError:
+            if not self.use_apple_vision:
+                print("  ⚠ No OCR engine available")
     
-    def extract(self, frame):
-        """Extract text from frame. Returns summary string."""
-        if self.reader is None:
-            return ""
+    def _apple_vision_ocr(self, frame):
+        """Run Apple Vision text recognition on an OpenCV frame."""
+        import Vision
+        import Cocoa
+        
+        # Convert OpenCV frame (BGR numpy) to NSImage
+        h, w = frame.shape[:2]
+        _, jpeg_data = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        ns_data = Cocoa.NSData.dataWithBytes_length_(jpeg_data.tobytes(), len(jpeg_data.tobytes()))
+        ns_image = Cocoa.NSImage.alloc().initWithData_(ns_data)
+        
+        if ns_image is None:
+            return []
+        
+        cgimg = ns_image.CGImageForProposedRect_context_hints_(None, None, None)
+        if cgimg is None or cgimg[0] is None:
+            return []
+        
+        handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(cgimg[0], None)
+        request = Vision.VNRecognizeTextRequest.alloc().init()
+        request.setRecognitionLevel_(1)  # 1 = accurate
+        request.setUsesLanguageCorrection_(True)
+        request.setMinimumTextHeight_(0.008)  # Catch small price tags
         
         t = time.time()
-        results = self.reader.readtext(frame)
+        success, error = handler.performRequests_error_([request], None)
+        elapsed = (time.time() - t) * 1000
+        
+        if not success:
+            return []
+        
+        texts = []
+        for r in request.results():
+            candidate = r.topCandidates_(1)[0]
+            text = candidate.string()
+            conf = candidate.confidence()
+            
+            if conf > 0.2 and len(text.strip()) > 0:
+                bbox = r.boundingBox()
+                # Vision uses bottom-left origin, flip Y
+                h_pos = "left" if bbox.origin.x < 0.33 else ("center" if bbox.origin.x < 0.66 else "right")
+                v_pos = "top" if bbox.origin.y > 0.66 else ("middle" if bbox.origin.y > 0.33 else "bottom")
+                
+                texts.append({
+                    "text": text, "conf": conf,
+                    "position": f"{h_pos}-{v_pos}",
+                    "source": "apple_vision"
+                })
+        
+        return texts, elapsed
+    
+    def _easyocr_extract(self, frame):
+        """Run EasyOCR text recognition."""
+        if self.easyocr_reader is None:
+            return [], 0
+        
+        t = time.time()
+        results = self.easyocr_reader.readtext(frame)
         elapsed = (time.time() - t) * 1000
         
         texts = []
+        h, w = frame.shape[:2]
         for (bbox, text, conf) in results:
             if conf > 0.25 and len(text.strip()) > 1:
                 cx = (bbox[0][0] + bbox[2][0]) / 2
                 cy = (bbox[0][1] + bbox[2][1]) / 2
-                h, w = frame.shape[:2]
-                
-                # Position
                 h_pos = "left" if cx < w/3 else ("center" if cx < 2*w/3 else "right")
                 v_pos = "top" if cy < h/3 else ("middle" if cy < 2*h/3 else "bottom")
-                
                 texts.append({
                     "text": text, "conf": conf,
-                    "position": f"{h_pos}-{v_pos}"
+                    "position": f"{h_pos}-{v_pos}",
+                    "source": "easyocr"
                 })
         
-        if not texts:
+        return texts, elapsed
+    
+    def extract(self, frame):
+        """Extract text from frame using all available engines. Returns summary string."""
+        all_texts = []
+        total_ms = 0
+        
+        # Apple Vision (fast pass)
+        if self.use_apple_vision:
+            try:
+                texts, ms = self._apple_vision_ocr(frame)
+                all_texts.extend(texts)
+                total_ms += ms
+            except Exception:
+                pass
+        
+        # EasyOCR (thorough pass — catches things Vision misses)
+        if self.easyocr_reader is not None:
+            texts, ms = self._easyocr_extract(frame)
+            # Only add texts not already found by Vision
+            existing = {t["text"].lower().strip() for t in all_texts}
+            for t in texts:
+                if t["text"].lower().strip() not in existing:
+                    all_texts.append(t)
+            total_ms += ms
+        
+        if not all_texts:
             return ""
         
-        lines = [f"OCR extracted {len(texts)} text regions ({elapsed:.0f}ms):"]
-        for t_item in texts:
-            lines.append(f"  \"{t_item['text']}\" ({t_item['conf']:.0%}) at {t_item['position']}")
+        # Sort by confidence
+        all_texts.sort(key=lambda x: -x["conf"])
+        
+        lines = [f"OCR extracted {len(all_texts)} text regions ({total_ms:.0f}ms):"]
+        for t_item in all_texts:
+            src = f" [{t_item['source']}]" if 'source' in t_item else ""
+            lines.append(f"  \"{t_item['text']}\" ({t_item['conf']:.0%}) at {t_item['position']}{src}")
         
         return "\n".join(lines)
 
