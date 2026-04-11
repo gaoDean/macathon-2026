@@ -58,6 +58,13 @@ SHELF_CLASSES = [
     "drink", "fruit", "vegetable",
 ]
 
+# Known product sizes in cm (width) for distance estimation
+PRODUCT_SIZES_CM = {
+    "bottle": 8, "box": 20, "can": 7, "bag": 25,
+    "cereal": 20, "package": 15, "product": 15, "snack": 12,
+    "person": 45, "shopping cart": 60, "shelf": 120, "sign": 30,
+}
+
 NAV_CLASSES = [
     "person", "shopping cart", "chair", "door", "stairs",
     "bench", "dog", "bicycle", "car", "obstacle",
@@ -136,13 +143,38 @@ class YOLOEDetector:
         
         return detections, elapsed
     
+    def estimate_distance(self, det, frame_width, fov_degrees=70):
+        """Estimate distance to object using bounding box width and known object sizes.
+        Uses pinhole camera model: distance = (real_width * focal_length) / pixel_width
+        """
+        real_width_cm = PRODUCT_SIZES_CM.get(det["name"], 15)  # default 15cm
+        focal_length_px = frame_width / (2 * np.tan(np.radians(fov_degrees / 2)))
+        
+        if det["w"] > 0:
+            distance_cm = (real_width_cm * focal_length_px) / det["w"]
+            return distance_cm / 100  # return in meters
+        return None
+    
     def draw(self, frame, detections):
-        """Draw bounding boxes on frame."""
+        """Draw bounding boxes + distance estimates on frame."""
+        h_frame, w_frame = frame.shape[:2]
         for det in detections:
             x, y, w, h = int(det["x"] - det["w"]/2), int(det["y"] - det["h"]/2), int(det["w"]), int(det["h"])
-            color = (0, 255, 100)
+            
+            # Color by distance
+            dist = self.estimate_distance(det, w_frame)
+            if dist and dist < 0.5:
+                color = (0, 0, 255)  # red = very close
+            elif dist and dist < 1.5:
+                color = (0, 200, 255)  # orange = medium
+            else:
+                color = (0, 255, 100)  # green = far
+            
             cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
+            
             label = f"{det['name']} {det['confidence']:.0%}"
+            if dist:
+                label += f" ~{dist:.1f}m"
             cv2.putText(frame, label, (x, y - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
         return frame
     
@@ -163,7 +195,10 @@ class YOLOEDetector:
         for name, items in sorted(groups.items(), key=lambda x: -len(x[1])):
             positions = [f"{d['h_pos']}-{d['v_pos']}" for d in items]
             avg_conf = sum(d['confidence'] for d in items) / len(items)
-            lines.append(f"  - {len(items)}x {name} ({avg_conf:.0%} avg conf) at: {', '.join(positions)}")
+            # Include distance estimates
+            dists = [d.get('distance_m') for d in items if d.get('distance_m')]
+            dist_str = f", ~{sum(dists)/len(dists):.1f}m away" if dists else ""
+            lines.append(f"  - {len(items)}x {name} ({avg_conf:.0%} avg conf) at: {', '.join(positions)}{dist_str}")
         
         return "\n".join(lines)
 
@@ -478,10 +513,40 @@ def draw_status(frame, status, subtitle="", det_count=0):
     return frame
 
 
+# ── Camera Selection ────────────────────────────────────
+def select_camera():
+    """Detect available cameras, prefer iPhone Continuity Camera."""
+    try:
+        import AVFoundation
+        devices = AVFoundation.AVCaptureDevice.devicesWithMediaType_(
+            AVFoundation.AVMediaTypeVideo
+        )
+        print(f"\n  📷 Found {len(devices)} cameras:")
+        iphone_idx = None
+        for i, d in enumerate(devices):
+            name = d.localizedName()
+            model = d.modelID()
+            marker = ""
+            if 'iphone' in name.lower() or 'iphone' in model.lower():
+                iphone_idx = i
+                marker = " ← iPhone"
+            print(f"    [{i}] {name} ({model}){marker}")
+        
+        if iphone_idx is not None:
+            print(f"\n  📱 Auto-selecting iPhone camera (device {iphone_idx})")
+            return iphone_idx
+        else:
+            print(f"\n  💻 No iPhone found, using built-in camera (device 0)")
+            print(f"  Tip: Connect your iPhone to use it as a camera (Continuity Camera)")
+            return 0
+    except Exception:
+        return 0
+
+
 # ── Main ────────────────────────────────────────────────
 def main():
     print("=" * 60)
-    print("  🦯 ShelfSight v3 — YOLOE + Gemini + Memory")
+    print("  🦯 ShelfSight v4 — iPhone Camera + AI Vision")
     print("=" * 60)
     
     # Init conversation memory
@@ -495,10 +560,18 @@ def main():
     ocr = OCRProcessor()
     ocr.load()
     
-    # Image source
+    # Parse args
     static_image = None
-    if len(sys.argv) > 1 and os.path.exists(sys.argv[1]):
-        static_image = sys.argv[1]
+    camera_idx = None
+    
+    for arg in sys.argv[1:]:
+        if arg.startswith("--camera="):
+            camera_idx = int(arg.split("=")[1])
+        elif os.path.exists(arg):
+            static_image = arg
+    
+    # Image source
+    if static_image:
         static_frame = cv2.imread(static_image)
         h, w = static_frame.shape[:2]
         if w > 900:
@@ -506,13 +579,23 @@ def main():
             static_frame = cv2.resize(static_frame, (int(w * scale), int(h * scale)))
         print(f"  📸 Image: {static_image}")
     else:
-        cap = cv2.VideoCapture(0)
+        # Select camera — prefer iPhone
+        if camera_idx is None:
+            camera_idx = select_camera()
+        
+        cap = cv2.VideoCapture(camera_idx)
         if not cap.isOpened():
-            print("  ❌ Can't open camera.")
-            sys.exit(1)
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-        print("  📹 Camera opened")
+            print(f"  ❌ Can't open camera {camera_idx}. Trying camera 0...")
+            cap = cv2.VideoCapture(0)
+            if not cap.isOpened():
+                print("  ❌ No camera available.")
+                sys.exit(1)
+        
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)  # Higher res for better text reading
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+        actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        print(f"  📹 Camera ready: {actual_w}x{actual_h}")
     
     # Pre-run YOLOE on the frame
     print("  ⏳ Running YOLOE detection...")
