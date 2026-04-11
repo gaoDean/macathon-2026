@@ -1,0 +1,211 @@
+import Foundation
+import SwiftUI
+import Vision
+import YOLO
+
+// MLX LLM imports
+import MLX
+import MLXLLM
+import MLXLMCommon
+import MLXHuggingFace
+
+@MainActor
+class PipelineManager: ObservableObject {
+    @Published var cameraController = YOLOCameraController()
+    
+    @Published var isCapturing = false
+    @Published var isPaused = false
+    @Published var croppedImages: [CroppedDetection] = []
+    
+    @Published var formattedOCRResult: String?
+    @Published var isProcessingLLM = false
+    
+    // MLX LLM Session
+    private var modelContainer: ModelContainer?
+    private var chatSession: ChatSession?
+    
+    init() {
+        // Load the model in the background
+        Task {
+            await loadModel()
+        }
+    }
+    
+    private func loadModel() async {
+        do {
+            // Note: Bonsai-1.7B-mlx-1bit must be available as a folder reference in the project bundle
+            guard let modelURL = Bundle.main.url(forResource: "Bonsai-1.7B-mlx-1bit", withExtension: nil) else {
+                print("[PipelineManager] Local model directory not found in main bundle.")
+                return
+            }
+            
+            // Using MLXHuggingFace's HuggingFaceModel() / TokenizersLoader()
+            let container = try await loadModelContainer(
+                from: modelURL,
+                using: TokenizersLoader()
+            )
+            self.modelContainer = container
+            self.chatSession = ChatSession(container)
+            print("[PipelineManager] Bonsai local model successfully loaded!")
+        } catch {
+            print("[PipelineManager] Failed to load local model: \(error)")
+        }
+    }
+    
+    func takePictureAndProcess(latestResult: YOLOResult?) {
+        guard !isCapturing else { return }
+        isCapturing = true
+        isPaused = true
+        
+        let frozenResult = latestResult
+        cameraController.pause()
+        
+        cameraController.capturePhoto { [weak self] photo in
+            guard let self = self else { return }
+            defer { self.isCapturing = false }
+            
+            guard let photo = photo, let frozenResult = frozenResult else {
+                print("[PipelineManager] No photo or no detections available")
+                return
+            }
+            
+            var crops = extractBoundingBoxImages(from: photo, result: frozenResult)
+            
+            // Run Vision OCR on each crop
+            let dispatchGroup = DispatchGroup()
+            for i in 0..<crops.count {
+                dispatchGroup.enter()
+                self.recognizeText(in: crops[i].image) { text in
+                    DispatchQueue.main.async {
+                        crops[i].recognizedText = text
+                        dispatchGroup.leave()
+                    }
+                }
+            }
+            
+            dispatchGroup.notify(queue: .main) {
+                self.croppedImages = crops
+                
+                // Construct combined string for LLM
+                let combinedText = crops.compactMap { $0.recognizedText }.joined(separator: "\n")
+                if !combinedText.isEmpty {
+                    self.formatWithLLM(ocrText: combinedText)
+                }
+            }
+        }
+    }
+    
+    private func formatWithLLM(ocrText: String) {
+        guard let session = self.chatSession else {
+            print("[PipelineManager] Chat session not yet initialized")
+            return
+        }
+        
+        isProcessingLLM = true
+        
+        let prompt = """
+        You are a helpful assistant. I have performed OCR on a bunch of regions from an image, but the text might be disjointed, contain garbled words, or lack correct spacing.
+        
+        Here are the OCR results:
+        \(ocrText)
+        
+        Please correct any obvious OCR errors and output a simplified, grammatically correct and formatted version.
+        """
+        
+        Task {
+            do {
+                let response = try await session.respond(to: prompt)
+                self.formattedOCRResult = response
+                self.isProcessingLLM = false
+                print("[PipelineManager] LLM formatted output: \(response)")
+            } catch {
+                print("[PipelineManager] Error generating LLM response: \(error)")
+                self.isProcessingLLM = false
+            }
+        }
+    }
+    
+    func resumeCamera() {
+        cameraController.resume()
+        isPaused = false
+        croppedImages = []
+        formattedOCRResult = nil
+        isProcessingLLM = false
+    }
+
+    private func recognizeText(in image: UIImage, completion: @escaping (String?) -> Void) {
+        guard let cgImage = image.cgImage else {
+            completion(nil)
+            return
+        }
+
+        let request = VNRecognizeTextRequest { request, error in
+            guard let observations = request.results as? [VNRecognizedTextObservation] else {
+                completion(nil)
+                return
+            }
+            let text = observations
+                .compactMap { $0.topCandidates(1).first?.string }
+                .joined(separator: "\n")
+            completion(text.isEmpty ? nil : text)
+        }
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+
+        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+        DispatchQueue.global(qos: .userInitiated).async {
+            try? handler.perform([request])
+        }
+    }
+}
+
+// MARK: - Bounding Box Image Extraction
+
+/// A single cropped detection: the class label, confidence, and the cropped UIImage.
+struct CroppedDetection: Identifiable {
+    let id = UUID()
+    let label: String
+    let confidence: Float
+    let image: UIImage
+    /// Normalized bounding box (xywhn) from the YOLO result
+    let normalizedBox: CGRect
+    var recognizedText: String?
+}
+
+/// Extract sub-images for each detected bounding box from a full camera frame.
+func extractBoundingBoxImages(from photo: UIImage, result: YOLOResult) -> [CroppedDetection] {
+    guard let cgImage = photo.cgImage else { return [] }
+
+    let imgWidth = CGFloat(cgImage.width)
+    let imgHeight = CGFloat(cgImage.height)
+
+    var crops: [CroppedDetection] = []
+
+    for box in result.boxes {
+        let x = box.xywhn.origin.x * imgWidth
+        let y = box.xywhn.origin.y * imgHeight
+        let w = box.xywhn.width * imgWidth
+        let h = box.xywhn.height * imgHeight
+
+        let cropRect = CGRect(
+            x: max(0, x),
+            y: max(0, y),
+            width: min(w, imgWidth - max(0, x)),
+            height: min(h, imgHeight - max(0, y))
+        )
+
+        guard cropRect.width > 0, cropRect.height > 0 else { continue }
+
+        if let croppedCG = cgImage.cropping(to: cropRect) {
+            let croppedImage = UIImage(cgImage: croppedCG)
+            crops.append(CroppedDetection(
+                label: box.cls,
+                confidence: box.conf,
+                image: croppedImage,
+                normalizedBox: box.xywhn
+            ))
+        }
+    }
+
+    return crops
+}

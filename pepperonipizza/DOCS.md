@@ -50,13 +50,25 @@ Takes the full camera photo and the YOLO result, returns an array of cropped ima
 
 ---
 
-## Next Steps: Integrating OCR
+### PipelineManager and Orchestration
 
-The cropped images are stored in `croppedImages: [CroppedDetection]` inside `DetectionView`. Each `.image` is a `UIImage` ready to be passed to an OCR model.
+The entire process—pausing the camera, capturing the high-res photo, cropping bounding boxes, running OCR, and querying the Bonsai model—is encapsulated in `PipelineManager.swift`.
+
+```swift
+@StateObject var pipelineManager = PipelineManager()
+```
+
+When the user taps "Take Picture":
+1. `pipelineManager.takePictureAndProcess()` halts YOLO.
+2. `cameraController.capturePhoto` grabs the main camera frame.
+3. Box coordinates crop out sub-images from the full photo.
+4. Each crop is passed to `recognizeText` (Apple Vision) concurrently.
+5. OCR completions are joined and formatted.
+6. The compiled string is fed into `ChatSession` (MLXLLM) using the local `Bonsai-1.7B-mlx-1bit` model to correct grammar and extract insight.
 
 ### Option A: Apple Vision Framework (Currently Integrated)
 
-We are currently using `VNRecognizeTextRequest` from Apple's Vision framework in `ContentView.swift`. This is a built-in, fast, on-device OCR solution.
+We are currently using `VNRecognizeTextRequest` from Apple's Vision framework via the `PipelineManager`. This is a built-in, fast, on-device OCR solution.
 
 ```swift
 import Vision
@@ -135,10 +147,10 @@ func ocrViaAPI(image: UIImage) async throws -> String {
 
 ### Recommended Next Steps for Custom Models
 
-Currently `ContentView.swift` uses Apple's Vision framework (Option A) to perform OCR and display textual results. If you need a more advanced implementation:
+Currently `PipelineManager.swift` uses Apple's Vision framework (Option A) to perform raw OCR, and handles the `Bonsai-1.7B-mlx-1bit` evaluation for correction locally via Swift bindings to MLX. If you need a more advanced implementation:
 1. **Choose an advanced OCR approach** like a custom CoreML model (Option B) or a Cloud API (Option C) if Vision isn't sufficient for complex scenes.
-2. **Swap the parsing implementation** within `takePicture()` inside `ContentView.swift`.
-3. **Optional**: Add a "Copy All Text" button to the sheet for easy export.
+2. **Swap the parsing implementation** within `recognizeText()` inside `PipelineManager.swift`.
+3. **Display Formatted Output**: Bind `pipelineManager.formattedOCRResult` to a user-facing view component.
 
 ---
 
