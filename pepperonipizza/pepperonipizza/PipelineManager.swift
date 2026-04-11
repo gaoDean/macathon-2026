@@ -115,10 +115,9 @@ class PipelineManager: ObservableObject {
             let captureTime = CACurrentMediaTime()
             print("[Pipeline] Photo captured in \(String(format: "%.2f", captureTime - startTime))s")
 
-            defer { self.isCapturing = false }
-
             guard let photo = photo, let frozenResult = frozenResult else {
                 print("[Pipeline] Error: No photo or no detections available")
+                self.isCapturing = false
                 return
             }
 
@@ -148,15 +147,18 @@ class PipelineManager: ObservableObject {
                 let combinedText = crops.compactMap { $0.recognizedText }.joined(separator: "\n")
                 if !combinedText.isEmpty {
                     print("[Pipeline] Combined OCR text length: \(combinedText.count) chars")
+                    self.isCapturing = false
                     self.formatWithLLM(ocrText: combinedText, pipelineStartTime: startTime)
                 } else {
                     print("[Pipeline] No text found in crops, skipping LLM.")
+                    self.isCapturing = false
                 }
             }
         }
     }
 
     private func formatWithLLM(ocrText: String, pipelineStartTime: Double) {
+        guard !isProcessingLLM else { return }
         Task {
             // Wait for model loading if it is still in progress
             _ = await modelLoadingTask?.value
