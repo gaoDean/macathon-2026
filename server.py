@@ -1,0 +1,389 @@
+"""
+ShelfSight Web App — Mobile-first AI grocery assistant.
+Runs on your Mac, accessed from iPhone via Safari.
+"""
+import os, sys, time, json, base64, io, warnings, subprocess
+import threading
+
+warnings.filterwarnings("ignore")
+os.environ["YOLO_VERBOSE"] = "False"
+
+from flask import Flask, request, jsonify, send_from_directory, Response
+from dotenv import load_dotenv
+
+load_dotenv()
+
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+if not GEMINI_API_KEY:
+    print("❌ No GEMINI_API_KEY in .env")
+    sys.exit(1)
+
+app = Flask(__name__, static_folder="static")
+
+# ── System Prompt ───────────────────────────────────────
+SYSTEM_PROMPT = """You are a grocery shopping assistant for a visually impaired person.
+The user just took a photo of a store shelf with their iPhone.
+
+IMPORTANT — Before answering, you MUST:
+1. Carefully read EVERY price tag visible. Price tags are usually yellow/white labels on the shelf edge below products.
+2. Match each price tag to the product directly ABOVE it.
+3. Read brand names and product names from packaging.
+4. Note position of each product (left/center/right, which shelf row).
+
+You are also given:
+- YOLOE object detection data (objects with positions and distances)
+- OCR text data (text extracted by OCR engines)
+- Barcode data (if any barcodes were detected)
+- Shopping list (items being searched for)
+- Conversation history
+
+Cross-reference OCR text with what you see in the image.
+If a shopping list is provided, PRIORITIZE finding those items.
+
+Rules:
+- Be ACCURATE — double-check prices. If unsure, say so.
+- Be brief — 2-3 sentences max (spoken aloud via TTS)
+- Give spatial directions: 'left side', 'top shelf', 'third from right'
+- Always mention prices when visible
+- Speak naturally like a helpful friend
+- If you spot a shopping list item, mention it excitedly!"""
+
+# ── Lazy-loaded AI components ──────────────────────────
+class AIEngine:
+    """Lazy-loads heavy AI models on first use."""
+    def __init__(self):
+        self.detector = None
+        self.ocr = None
+        self.barcode_scanner = None
+        self.ready = False
+        self._lock = threading.Lock()
+    
+    def load(self):
+        with self._lock:
+            if self.ready:
+                return
+            
+            print("  ⏳ Loading AI models...")
+            
+            # YOLOE
+            import cv2
+            import numpy as np
+            from ultralytics import YOLO
+            
+            self.cv2 = cv2
+            self.np = np
+            
+            print("  ⏳ Loading YOLOE...")
+            self.yolo_model = YOLO("yolo11n.pt")
+            print("  ✓ YOLOE loaded")
+            
+            # OCR (Apple Vision)
+            try:
+                import Vision
+                import Cocoa
+                self.has_apple_vision = True
+                print("  ✓ Apple Vision OCR loaded")
+            except ImportError:
+                self.has_apple_vision = False
+            
+            # EasyOCR
+            try:
+                import easyocr
+                self.easyocr_reader = easyocr.Reader(['en'], gpu=False, verbose=False)
+                print("  ✓ EasyOCR loaded")
+            except ImportError:
+                self.easyocr_reader = None
+            
+            # Barcode (Apple Vision)
+            self.has_barcode = self.has_apple_vision
+            
+            self.ready = True
+            print("  ✅ All AI models loaded!")
+    
+    def detect_objects(self, frame):
+        """Run YOLOE object detection."""
+        t = time.time()
+        results = self.yolo_model(frame, verbose=False)[0]
+        elapsed = (time.time() - t) * 1000
+        
+        h, w = frame.shape[:2]
+        detections = []
+        for box in results.boxes:
+            x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+            conf = float(box.conf[0])
+            cls = int(box.cls[0])
+            name = results.names[cls]
+            
+            cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+            bw, bh = x2 - x1, y2 - y1
+            
+            h_pos = "left" if cx < w/3 else ("center" if cx < 2*w/3 else "right")
+            v_pos = "top" if cy < h/3 else ("middle" if cy < 2*h/3 else "bottom")
+            
+            detections.append({
+                "name": name, "confidence": conf,
+                "x": float(cx), "y": float(cy),
+                "w": float(bw), "h": float(bh),
+                "h_pos": h_pos, "v_pos": v_pos
+            })
+        
+        return detections, elapsed
+    
+    def summarize_detections(self, detections):
+        if not detections:
+            return ""
+        groups = {}
+        for d in detections:
+            name = d["name"]
+            if name not in groups:
+                groups[name] = []
+            groups[name].append(d)
+        
+        lines = [f"YOLOE detected {len(detections)} objects:"]
+        for name, items in sorted(groups.items(), key=lambda x: -len(x[1])):
+            positions = [f"{d['h_pos']}-{d['v_pos']}" for d in items]
+            avg_conf = sum(d['confidence'] for d in items) / len(items)
+            lines.append(f"  - {len(items)}x {name} ({avg_conf:.0%}) at: {', '.join(positions)}")
+        return "\n".join(lines)
+    
+    def extract_text(self, frame):
+        """Run OCR using Apple Vision + EasyOCR."""
+        all_texts = []
+        
+        if self.has_apple_vision:
+            try:
+                import Vision, Cocoa
+                _, jpeg = self.cv2.imencode('.jpg', frame, [self.cv2.IMWRITE_JPEG_QUALITY, 95])
+                ns_data = Cocoa.NSData.dataWithBytes_length_(jpeg.tobytes(), len(jpeg.tobytes()))
+                ns_image = Cocoa.NSImage.alloc().initWithData_(ns_data)
+                if ns_image:
+                    cgimg = ns_image.CGImageForProposedRect_context_hints_(None, None, None)
+                    if cgimg and cgimg[0]:
+                        handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(cgimg[0], None)
+                        req = Vision.VNRecognizeTextRequest.alloc().init()
+                        req.setRecognitionLevel_(1)
+                        req.setUsesLanguageCorrection_(True)
+                        req.setMinimumTextHeight_(0.008)
+                        handler.performRequests_error_([req], None)
+                        for r in req.results():
+                            cand = r.topCandidates_(1)[0]
+                            if cand.confidence() > 0.2:
+                                bbox = r.boundingBox()
+                                h_pos = "left" if bbox.origin.x < 0.33 else ("center" if bbox.origin.x < 0.66 else "right")
+                                v_pos = "top" if bbox.origin.y > 0.66 else ("middle" if bbox.origin.y > 0.33 else "bottom")
+                                all_texts.append({"text": cand.string(), "conf": cand.confidence(), "pos": f"{h_pos}-{v_pos}"})
+            except Exception:
+                pass
+        
+        if self.easyocr_reader:
+            try:
+                results = self.easyocr_reader.readtext(frame)
+                h, w = frame.shape[:2]
+                existing = {t["text"].lower() for t in all_texts}
+                for (bbox, text, conf) in results:
+                    if conf > 0.25 and len(text.strip()) > 1 and text.lower() not in existing:
+                        cx = (bbox[0][0] + bbox[2][0]) / 2
+                        cy = (bbox[0][1] + bbox[2][1]) / 2
+                        h_pos = "left" if cx < w/3 else ("center" if cx < 2*w/3 else "right")
+                        v_pos = "top" if cy < h/3 else ("middle" if cy < 2*h/3 else "bottom")
+                        all_texts.append({"text": text, "conf": conf, "pos": f"{h_pos}-{v_pos}"})
+            except Exception:
+                pass
+        
+        if not all_texts:
+            return ""
+        
+        all_texts.sort(key=lambda x: -x["conf"])
+        lines = [f"OCR extracted {len(all_texts)} text regions:"]
+        for t in all_texts:
+            lines.append(f'  "{t["text"]}" ({t["conf"]:.0%}) at {t["pos"]}')
+        return "\n".join(lines)
+    
+    def scan_barcodes(self, frame):
+        """Detect barcodes using Apple Vision."""
+        if not self.has_barcode:
+            return ""
+        try:
+            import Vision, Cocoa
+            _, jpeg = self.cv2.imencode('.jpg', frame, [self.cv2.IMWRITE_JPEG_QUALITY, 95])
+            ns_data = Cocoa.NSData.dataWithBytes_length_(jpeg.tobytes(), len(jpeg.tobytes()))
+            ns_image = Cocoa.NSImage.alloc().initWithData_(ns_data)
+            if not ns_image:
+                return ""
+            cgimg = ns_image.CGImageForProposedRect_context_hints_(None, None, None)
+            if not cgimg or not cgimg[0]:
+                return ""
+            handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(cgimg[0], None)
+            req = Vision.VNDetectBarcodesRequest.alloc().init()
+            handler.performRequests_error_([req], None)
+            barcodes = []
+            for r in req.results():
+                data = r.payloadStringValue()
+                if data:
+                    barcodes.append(f"  - {data}")
+            if barcodes:
+                return "Barcodes detected:\n" + "\n".join(barcodes)
+        except Exception:
+            pass
+        return ""
+    
+    def ask_gemini(self, image_bytes, question, yoloe_summary="", ocr_text="", 
+                   barcode_text="", shopping_list=None, history=None):
+        """Send everything to Gemini."""
+        from google import genai
+        from google.genai import types
+        
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        
+        prompt = SYSTEM_PROMPT
+        if yoloe_summary:
+            prompt += f"\n\n--- YOLOE Data ---\n{yoloe_summary}\n---"
+        if ocr_text:
+            prompt += f"\n\n--- OCR Text ---\n{ocr_text}\n---"
+        if barcode_text:
+            prompt += f"\n\n--- Barcodes ---\n{barcode_text}\n---"
+        if shopping_list:
+            prompt += f"\n\n--- Shopping List ---\n" + "\n".join(f"  - {i}" for i in shopping_list) + "\n---"
+        if history:
+            prompt += "\n\n--- Conversation ---\n" + "\n".join(
+                f"{'User' if h['role']=='user' else 'You'}: {h['text']}" for h in history[-8:]
+            ) + "\n---"
+        prompt += f"\n\nUser's question: {question}"
+        
+        models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+        for model in models:
+            try:
+                t = time.time()
+                resp = client.models.generate_content(
+                    model=model,
+                    contents=[prompt, types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg")]
+                )
+                elapsed = (time.time() - t) * 1000
+                return resp.text, elapsed, model
+            except Exception as e:
+                if "429" in str(e) or "quota" in str(e).lower():
+                    continue
+                raise
+        raise Exception("All models quota-exhausted")
+
+# Global AI engine
+ai = AIEngine()
+
+# Session storage (simple in-memory for hackathon)
+sessions = {}
+
+
+# ── API Routes ──────────────────────────────────────────
+
+@app.route("/")
+def index():
+    return send_from_directory("static", "index.html")
+
+
+@app.route("/api/analyze", methods=["POST"])
+def analyze():
+    """Receive a photo + question from the iPhone, run the full pipeline."""
+    ai.load()  # Lazy load on first request
+    
+    data = request.json
+    image_b64 = data.get("image", "")
+    question = data.get("question", "What do you see?")
+    session_id = data.get("session_id", "default")
+    shopping_list = data.get("shopping_list", [])
+    
+    # Decode image
+    if "," in image_b64:
+        image_b64 = image_b64.split(",")[1]
+    image_bytes = base64.b64decode(image_b64)
+    
+    # Convert to OpenCV frame
+    nparr = ai.np.frombuffer(image_bytes, ai.np.uint8)
+    frame = ai.cv2.imdecode(nparr, ai.cv2.IMREAD_COLOR)
+    
+    if frame is None:
+        return jsonify({"error": "Invalid image"}), 400
+    
+    # Get/create session
+    if session_id not in sessions:
+        sessions[session_id] = {"history": [], "last_analysis": None}
+    session = sessions[session_id]
+    
+    # Run analysis pipeline
+    t_total = time.time()
+    
+    # YOLOE detection
+    detections, yoloe_ms = ai.detect_objects(frame)
+    yoloe_summary = ai.summarize_detections(detections)
+    
+    # OCR
+    ocr_text = ai.extract_text(frame)
+    
+    # Barcodes
+    barcode_text = ai.scan_barcodes(frame)
+    
+    # Handle scan command
+    actual_question = question
+    if question.lower().strip() in ["scan", "what do you see", "describe", "scan shelf"]:
+        actual_question = "List EVERY product visible. For each: name, brand, price, position."
+    
+    # Ask Gemini
+    # Re-encode as JPEG for Gemini
+    _, jpeg = ai.cv2.imencode('.jpg', frame, [ai.cv2.IMWRITE_JPEG_QUALITY, 95])
+    
+    response_text, gemini_ms, model = ai.ask_gemini(
+        jpeg.tobytes(), actual_question, yoloe_summary, ocr_text,
+        barcode_text, shopping_list, session["history"]
+    )
+    
+    total_ms = (time.time() - t_total) * 1000
+    
+    # Save to history
+    session["history"].append({"role": "user", "text": question})
+    session["history"].append({"role": "assistant", "text": response_text})
+    if len(session["history"]) > 12:
+        session["history"] = session["history"][-12:]
+    
+    print(f"  🤖 [{model}, {gemini_ms:.0f}ms, total {total_ms:.0f}ms]: {response_text[:100]}...")
+    
+    return jsonify({
+        "response": response_text,
+        "detections": len(detections),
+        "ocr_count": ocr_text.count('"') // 2 if ocr_text else 0,
+        "barcodes": barcode_text if barcode_text else None,
+        "model": model,
+        "time_ms": int(total_ms),
+    })
+
+
+@app.route("/api/clear", methods=["POST"])
+def clear_session():
+    data = request.json or {}
+    session_id = data.get("session_id", "default")
+    if session_id in sessions:
+        sessions[session_id] = {"history": [], "last_analysis": None}
+    return jsonify({"status": "cleared"})
+
+
+# ── Serve static files ──────────────────────────────────
+@app.route("/static/<path:path>")
+def serve_static(path):
+    return send_from_directory("static", path)
+
+
+if __name__ == "__main__":
+    print("=" * 60)
+    print("  🦯 ShelfSight Web — AI Grocery Assistant")
+    print("=" * 60)
+    
+    # Get local IP for iPhone access
+    import socket
+    hostname = socket.gethostname()
+    local_ip = socket.gethostbyname(hostname)
+    
+    print(f"\n  📱 Open on your iPhone:")
+    print(f"     http://{local_ip}:5001")
+    print(f"\n  💻 Or on this Mac:")
+    print(f"     http://localhost:5001")
+    print(f"\n  Models will load on first photo capture.\n")
+    
+    app.run(host="0.0.0.0", port=5001, debug=False)
