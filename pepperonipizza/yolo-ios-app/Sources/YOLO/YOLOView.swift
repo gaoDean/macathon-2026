@@ -38,6 +38,7 @@ public class YOLOView: UIView, VideoCaptureDelegate {
   }
 
   public func onPredict(result: YOLOResult) {
+    defer { self.videoCapture.predictor?.isUpdating = false }
     print("[DEBUG-YOLOView] onPredict called: \(result.boxes.count) boxes, speed=\(result.speed)ms, origShape=\(result.orig_shape)")
     if !result.boxes.isEmpty {
       for (i, box) in result.boxes.prefix(3).enumerated() {
@@ -59,14 +60,12 @@ public class YOLOView: UIView, VideoCaptureDelegate {
       if let maskImage = result.masks?.combinedMask {
         guard let maskLayer = self.maskLayer else {
           print("[DEBUG-YOLOView] WARNING: maskLayer is nil in segment task!")
-          self.videoCapture.predictor?.isUpdating = false
           return
         }
         maskLayer.isHidden = false
         maskLayer.frame = self.overlayLayer.bounds
         maskLayer.contents = maskImage
       }
-      self.videoCapture.predictor?.isUpdating = false
     } else if task == .classify {
       self.overlayYOLOClassificationsCALayer(on: self, result: result)
     } else if task == .pose {
