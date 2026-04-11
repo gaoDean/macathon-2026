@@ -626,85 +626,125 @@ def main():
     print(f"  💬 I remember our conversation — ask follow-up questions!")
     speak("ShelfSight is ready. Point the camera and ask me anything.")
     
+    # ── Threaded voice listener ──
+    # Runs voice recognition in background so camera preview stays live
+    import threading
+    
+    voice_result = {"text": None, "ready": True, "quit": False}
+    voice_lock = threading.Lock()
+    
+    def voice_listener_thread():
+        """Continuously listen for voice in background."""
+        while not voice_result["quit"]:
+            with voice_lock:
+                if not voice_result["ready"]:
+                    continue
+            
+            chime()
+            text = listen()
+            
+            with voice_lock:
+                voice_result["text"] = text
+                voice_result["ready"] = False
+    
+    listener = threading.Thread(target=voice_listener_thread, daemon=True)
+    listener.start()
+    
+    status = "LISTENING"
+    subtitle = "Speak now..."
+    det_count = 0
+    
     while True:
-        # Show live preview (NO detection here — just raw camera feed, fast!)
+        # ── Live camera preview (runs every frame, ~30fps) ──
         if static_image:
             current_frame = static_frame.copy()
         else:
-            # Flush buffer to get latest frame (reduces lag)
-            for _ in range(3):
-                ret, f = cap.read()
-                if ret and f is not None:
-                    current_frame = f
+            ret, current_frame = cap.read()
+            if not ret or current_frame is None:
+                continue
         
-        if current_frame is None:
-            continue
-        
-        # Draw status on preview (no YOLOE boxes during preview — too slow)
-        display = draw_status(current_frame.copy(), "LISTENING", "Speak now...", 0)
+        display = draw_status(current_frame.copy(), status, subtitle, det_count)
         cv2.imshow("ShelfSight", display)
-        cv2.waitKey(1)
+        key = cv2.waitKey(16) & 0xFF  # ~60fps
         
-        # Chime to indicate listening
-        chime()
+        if key == ord('q'):
+            voice_result["quit"] = True
+            break
+        elif key == ord(' '):
+            # Type mode
+            status = "READY"
+            subtitle = "Type your question in terminal..."
+            display = draw_status(current_frame.copy(), status, subtitle, 0)
+            cv2.imshow("ShelfSight", display)
+            cv2.waitKey(1)
+            try:
+                question = input("  ⌨️  > ").strip()
+            except (EOFError, KeyboardInterrupt):
+                break
+            if question:
+                # Process typed question (same as voice)
+                voice_result["text"] = question
+                voice_result["ready"] = False
         
-        # Listen for voice
-        question = listen()
+        # ── Check if voice listener got something ──
+        question = None
+        with voice_lock:
+            if not voice_result["ready"] and voice_result["text"] is not None:
+                question = voice_result["text"]
         
         if question is None:
-            display = draw_status(current_frame.copy(), "READY", "Didn't catch that. Speak again or press SPACE to type.")
-            cv2.imshow("ShelfSight", display)
-            key = cv2.waitKey(2000) & 0xFF
-            if key == ord('q'):
-                break
-            elif key == ord(' '):
-                try:
-                    question = input("  ⌨️  > ").strip()
-                except (EOFError, KeyboardInterrupt):
-                    break
-                if not question:
-                    continue
-            else:
-                continue
+            # Check if listener returned None (didn't catch speech)
+            with voice_lock:
+                if not voice_result["ready"] and voice_result["text"] is None:
+                    # Reset listener to try again
+                    voice_result["ready"] = True
+            continue
         
         print(f"  🎤 \"{question}\"")
         
+        # Check exit commands
         if question.lower().strip() in ["end", "terminate", "stop", "quit", "exit", "bye"]:
             speak("Goodbye! Happy shopping.")
+            voice_result["quit"] = True
             break
         
-        # Handle "new" or "reset" to clear memory
+        # Handle reset
         if question.lower().strip() in ["new", "reset", "clear", "start over", "new shelf"]:
             memory.clear()
-            speak("Got it, starting fresh. What do you see?")
+            speak("Got it, starting fresh.")
+            with voice_lock:
+                voice_result["ready"] = True
+                voice_result["text"] = None
+            status = "LISTENING"
+            subtitle = "Speak now..."
             continue
         
-        # ── SNAPSHOT: Capture fresh frame for analysis ──
-        display = draw_status(current_frame.copy(), "THINKING", f'"{question}"', 0)
-        cv2.imshow("ShelfSight", display)
-        cv2.waitKey(1)
+        # ── SNAPSHOT + ANALYZE ──
+        status = "THINKING"
+        subtitle = f'"{question}"'
         
-        # Get the freshest possible frame
+        # Get freshest frame
         snapshot = current_frame
         if not static_image:
-            for _ in range(5):  # flush buffer
+            for _ in range(5):
                 ret, f = cap.read()
                 if ret and f is not None:
                     snapshot = f
         
-        # NOW run YOLOE + OCR on the snapshot (only when user asks)
-        print("  ⏳ Analyzing frame...")
+        # Run detection + OCR on snapshot
+        print("  ⏳ Analyzing...")
         detections, _ = detector.detect(snapshot)
         yoloe_summary = detector.summarize(detections)
         ocr_summary = ocr.extract(snapshot)
+        det_count = len(detections)
         
-        # Show detection results on snapshot
+        # Show detection overlay
         display = detector.draw(snapshot.copy(), detections)
-        display = draw_status(display, "THINKING", f'"{question}"', len(detections))
+        display = draw_status(display, "THINKING", subtitle, det_count)
         cv2.imshow("ShelfSight", display)
         cv2.waitKey(1)
         
-        # Encode at high quality for Gemini
+        # Send to Gemini
         _, jpeg = cv2.imencode('.jpg', snapshot, [cv2.IMWRITE_JPEG_QUALITY, 95])
         
         try:
@@ -713,11 +753,12 @@ def main():
             )
             print(f"  🤖 [{model}, {elapsed:.0f}ms]: {response[:120]}...")
             
-            # Save to conversation memory
             memory.add("user", question)
             memory.add("assistant", response)
             
-            display = draw_status(display, "SPEAKING", response[:70], len(detections))
+            status = "SPEAKING"
+            subtitle = response[:70]
+            display = draw_status(snapshot.copy(), status, subtitle, det_count)
             cv2.imshow("ShelfSight", display)
             cv2.waitKey(1)
             
@@ -725,7 +766,16 @@ def main():
         except Exception as e:
             print(f"  ❌ {e}")
             speak("Sorry, something went wrong. Try again.")
+        
+        # Reset for next question
+        status = "LISTENING"
+        subtitle = "Speak now..."
+        det_count = 0
+        with voice_lock:
+            voice_result["ready"] = True
+            voice_result["text"] = None
     
+    voice_result["quit"] = True
     if not static_image:
         cap.release()
     cv2.destroyAllWindows()
