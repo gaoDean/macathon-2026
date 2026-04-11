@@ -95,12 +95,12 @@ class PipelineManager: ObservableObject {
         let dx = centerX - 0.5
         let dy = centerY - 0.5
         let dist = sqrt(dx*dx + dy*dy)
-        let centering = max(0, 1.0 - (dist / 2)) // Sharper centering falloff
+        let centering = max(0, 1.0 - (dist / 1)) // Sharper centering falloff
 
         let magnitude = area * pow(Float(centering), 2) * detection.confidence
 
         // Map to [0, 1] - boosting significantly to be noticeable
-        let intensity = min(0.2, magnitude * 200.0)
+        let intensity = min(1, magnitude * 40.0)
         let sharpness = Float(centering) // Crisper when centered
 
         // print("[Haptics] Magnitude: \(magnitude), Intensity: \(intensity), Sharpness: \(sharpness)")
