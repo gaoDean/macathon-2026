@@ -377,13 +377,39 @@ if __name__ == "__main__":
     
     # Get local IP for iPhone access
     import socket
-    hostname = socket.gethostname()
-    local_ip = socket.gethostbyname(hostname)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
+        s.close()
+    except Exception:
+        local_ip = socket.gethostbyname(socket.gethostname())
     
-    print(f"\n  📱 Open on your iPhone:")
-    print(f"     http://{local_ip}:5001")
-    print(f"\n  💻 Or on this Mac:")
-    print(f"     http://localhost:5001")
+    # Check for SSL certs
+    import ssl
+    cert_file = os.path.join(os.path.dirname(__file__), "cert.pem")
+    key_file = os.path.join(os.path.dirname(__file__), "key.pem")
+    
+    has_ssl = os.path.exists(cert_file) and os.path.exists(key_file)
+    
+    if has_ssl:
+        print(f"\n  📱 Open on your iPhone (HTTPS):")
+        print(f"     https://{local_ip}:5001")
+        print(f"\n  ⚠️  Your phone will show a security warning.")
+        print(f"     Tap 'Advanced' → 'Proceed' to continue.\n")
+        
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert_file, key_file)
+        
+        print(f"  💻 Or on this Mac:")
+        print(f"     https://localhost:5001")
+    else:
+        print(f"\n  ⚠️  No SSL certs found. Camera won't work on iPhone.")
+        print(f"  Run: openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 365 -nodes -subj '/CN=ShelfSight'")
+        print(f"\n  💻 Testing on Mac only:")
+        print(f"     http://localhost:5001")
+        ctx = None
+    
     print(f"\n  Models will load on first photo capture.\n")
     
-    app.run(host="0.0.0.0", port=5001, debug=False)
+    app.run(host="0.0.0.0", port=5001, debug=False, ssl_context=ctx)

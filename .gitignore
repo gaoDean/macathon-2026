@@ -20,3 +20,4 @@ test_outputs/
 .DS_Store
 mobileclip2_b.ts
 test_shelf_*.py
+*.pem
