@@ -973,10 +973,19 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
             if (item) { shoppingList.push(item); renderList(); announce(`Added ${item} to list.`); }
             return;
         }
-        // Find product command
+        // Find product command — also adds to shopping list
         const findMatch = lower.match(/(?:find|where is|where's|locate|show me|which (?:one is|is)) (.+)/i);
-        if (findMatch && capturedImageData) {
-            askQuestion(`Find "${findMatch[1]}" on this shelf. Tell me exactly where it is and its price.`);
+        if (findMatch) {
+            const product = findMatch[1].replace(/[?.!]/g, '').trim();
+            // Add to shopping list if not already there
+            if (product && !shoppingList.some(s => s.toLowerCase() === product.toLowerCase())) {
+                shoppingList.push(product); renderList();
+            }
+            if (capturedImageData) {
+                askQuestion(`Find "${product}" on this shelf. Tell me exactly where it is, its price, and if it's on special.`);
+            } else {
+                announce(`Added ${product} to your shopping list. Take a photo of a shelf and I'll look for it.`);
+            }
             return;
         }
         // Budget commands
