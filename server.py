@@ -48,8 +48,11 @@ Rules:
 - Always mention prices when visible
 - Speak naturally like a helpful friend
 - If you spot a shopping list item, mention it excitedly!
-- ALLERGENS: If you see common allergens (nuts, gluten, dairy, eggs, soy, shellfish) in product names or ingredients, WARN the user proactively
-- If asked about ingredients/nutrition, read them thoroughly and flag any allergens"""
+- ALLERGENS: If the user has allergies or dietary restrictions in their profile, ALWAYS check products against these and WARN clearly
+- If asked about ingredients/nutrition, read them thoroughly and flag any allergens
+- BUDGET: If the user has a budget limit, prioritize affordable options and WARN if a product exceeds their per-item or total budget
+- RECOMMENDATIONS: Proactively suggest products that match the user's dietary profile (e.g. if vegan, point out vegan options)
+- If a product VIOLATES the user's dietary restrictions, say 'WARNING' clearly before mentioning it"""
 
 # ── Lazy-loaded AI components ──────────────────────────
 class AIEngine:
@@ -231,7 +234,7 @@ class AIEngine:
         return ""
     
     def ask_gemini(self, image_bytes, question, yoloe_summary="", ocr_text="", 
-                   barcode_text="", shopping_list=None, history=None):
+                   barcode_text="", shopping_list=None, history=None, user_profile=None):
         """Send everything to Gemini."""
         from google import genai
         from google.genai import types
@@ -251,6 +254,18 @@ class AIEngine:
             prompt += "\n\n--- Conversation ---\n" + "\n".join(
                 f"{'User' if h['role']=='user' else 'You'}: {h['text']}" for h in history[-8:]
             ) + "\n---"
+        if user_profile:
+            profile_parts = []
+            if user_profile.get('allergies'):
+                profile_parts.append(f"ALLERGIES: {', '.join(user_profile['allergies'])}")
+            if user_profile.get('dietary'):
+                profile_parts.append(f"DIETARY RESTRICTIONS: {', '.join(user_profile['dietary'])}")
+            if user_profile.get('budget_limit'):
+                profile_parts.append(f"MAX BUDGET PER ITEM: ${user_profile['budget_limit']}")
+            if user_profile.get('notes'):
+                profile_parts.append(f"OTHER PREFERENCES: {user_profile['notes']}")
+            if profile_parts:
+                prompt += "\n\n--- USER PROFILE (use this for every recommendation) ---\n" + "\n".join(profile_parts) + "\n---"
         prompt += f"\n\nUser's question: {question}"
         
         models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
@@ -293,6 +308,7 @@ def analyze():
     question = data.get("question", "What do you see?")
     session_id = data.get("session_id", "default")
     shopping_list = data.get("shopping_list", [])
+    user_profile = data.get("user_profile", {})
     
     # Decode image
     if "," in image_b64:
@@ -335,7 +351,7 @@ def analyze():
     
     response_text, gemini_ms, model = ai.ask_gemini(
         jpeg.tobytes(), actual_question, yoloe_summary, ocr_text,
-        barcode_text, shopping_list, session["history"]
+        barcode_text, shopping_list, session["history"], user_profile
     )
     
     total_ms = (time.time() - t_total) * 1000

@@ -637,10 +637,78 @@
         <div class="budget-hint">💡 Say "add $4.50 to budget" or "what's my total"</div>
     </div>
     
-    <!-- Settings: Dietary Profile + Voice Speed + High Contrast -->
-    <div class="settings-section" role="region" aria-label="Settings">
-        <div class="settings-title">⚙️ Settings</div>
+    <!-- Settings: My Profile -->
+    <div class="settings-section" role="region" aria-label="Your profile settings">
+        <div class="settings-title">👤 My Profile</div>
+        <div class="setting-sub" style="margin-top:-8px;margin-bottom:12px">
+            The AI uses this to give you personalised recommendations. Say "I'm allergic to nuts" or fill in below.
+        </div>
         
+        <!-- Custom Allergies -->
+        <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+            <div class="setting-label">🚨 My allergies</div>
+            <div class="setting-sub">Type or say each allergy — e.g. "peanuts, shellfish, soy"</div>
+            <div style="display:flex;gap:8px;width:100%;margin-top:8px;">
+                <input type="text" class="shopping-input" id="allergyInput" 
+                       placeholder="e.g. peanuts, shellfish..." 
+                       aria-label="Type an allergy"
+                       style="flex:1;height:48px;font-size:15px;">
+                <button class="budget-add-btn" onclick="addAllergy()" aria-label="Add allergy" 
+                        style="min-width:60px;">Add</button>
+                <button class="budget-add-btn" onclick="voiceAddAllergy()" aria-label="Say an allergy by voice"
+                        style="min-width:48px;">🎤</button>
+            </div>
+            <div class="diet-tags" id="allergyTags" style="margin-top:8px;"></div>
+        </div>
+        
+        <!-- Budget Limit -->
+        <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+            <div class="setting-label">💰 Budget limit per item</div>
+            <div class="setting-sub">AI will warn you about items above this price</div>
+            <div style="display:flex;gap:8px;width:100%;margin-top:8px;">
+                <input type="number" class="shopping-input" id="budgetLimitInput"
+                       placeholder="e.g. 10.00" step="0.50" min="0"
+                       aria-label="Maximum price per item in dollars"
+                       style="flex:1;height:48px;font-size:15px;"
+                       onchange="saveBudgetLimit()">
+                <button class="budget-add-btn" onclick="voiceSetBudget()" aria-label="Set budget by voice"
+                        style="min-width:48px;">🎤</button>
+            </div>
+        </div>
+        
+        <!-- Dietary preferences (tags) -->
+        <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+            <div class="setting-label">🍽️ Dietary preferences</div>
+            <div class="setting-sub">Tap to select, or say "I'm vegan" / "I'm allergic to nuts"</div>
+            <div class="diet-tags" id="dietTags">
+                <button class="diet-tag" data-diet="nut-free" onclick="toggleDiet(this)">🥜 Nut-free</button>
+                <button class="diet-tag" data-diet="gluten-free" onclick="toggleDiet(this)">🌾 Gluten-free</button>
+                <button class="diet-tag" data-diet="dairy-free" onclick="toggleDiet(this)">🥛 Dairy-free</button>
+                <button class="diet-tag" data-diet="vegan" onclick="toggleDiet(this)">🌱 Vegan</button>
+                <button class="diet-tag" data-diet="vegetarian" onclick="toggleDiet(this)">🥬 Vegetarian</button>
+                <button class="diet-tag" data-diet="halal" onclick="toggleDiet(this)">☪️ Halal</button>
+                <button class="diet-tag" data-diet="kosher" onclick="toggleDiet(this)">✡️ Kosher</button>
+                <button class="diet-tag" data-diet="low-sodium" onclick="toggleDiet(this)">🧂 Low sodium</button>
+                <button class="diet-tag" data-diet="sugar-free" onclick="toggleDiet(this)">🍬 Sugar-free</button>
+            </div>
+        </div>
+        
+        <!-- Free-form notes -->
+        <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+            <div class="setting-label">📝 Other preferences</div>
+            <div class="setting-sub">Anything else the AI should know — e.g. "I prefer organic", "I'm feeding a toddler"</div>
+            <div style="display:flex;gap:8px;width:100%;margin-top:8px;">
+                <input type="text" class="shopping-input" id="notesInput"
+                       placeholder="e.g. prefer organic, low budget, etc."
+                       aria-label="Other food preferences and notes"
+                       style="flex:1;height:48px;font-size:15px;"
+                       onchange="saveNotes()">
+                <button class="budget-add-btn" onclick="voiceSetNotes()" aria-label="Set notes by voice"
+                        style="min-width:48px;">🎤</button>
+            </div>
+        </div>
+        
+        <!-- Voice speed + High contrast -->
         <div class="setting-row">
             <div>
                 <div class="setting-label">🔊 Voice speed</div>
@@ -660,22 +728,6 @@
             </div>
             <button class="toggle-switch" id="contrastToggle" onclick="toggleContrast()"
                     role="switch" aria-checked="false" aria-label="Toggle high contrast mode"></button>
-        </div>
-        
-        <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
-            <div class="setting-label">🍽️ Dietary profile</div>
-            <div class="setting-sub">Tap to select, or say "I'm vegan" / "I'm allergic to nuts"</div>
-            <div class="diet-tags" id="dietTags">
-                <button class="diet-tag" data-diet="nut-free" onclick="toggleDiet(this)">🥜 Nut-free</button>
-                <button class="diet-tag" data-diet="gluten-free" onclick="toggleDiet(this)">🌾 Gluten-free</button>
-                <button class="diet-tag" data-diet="dairy-free" onclick="toggleDiet(this)">🥛 Dairy-free</button>
-                <button class="diet-tag" data-diet="vegan" onclick="toggleDiet(this)">🌱 Vegan</button>
-                <button class="diet-tag" data-diet="vegetarian" onclick="toggleDiet(this)">🥬 Vegetarian</button>
-                <button class="diet-tag" data-diet="halal" onclick="toggleDiet(this)">☪️ Halal</button>
-                <button class="diet-tag" data-diet="kosher" onclick="toggleDiet(this)">✡️ Kosher</button>
-                <button class="diet-tag" data-diet="low-sodium" onclick="toggleDiet(this)">🧂 Low sodium</button>
-                <button class="diet-tag" data-diet="sugar-free" onclick="toggleDiet(this)">🍬 Sugar-free</button>
-            </div>
         </div>
     </div>
     
@@ -729,11 +781,25 @@ let capturedImageData = null;
 let facingMode = "environment";
 let shoppingList = JSON.parse(localStorage.getItem("shoppingList") || "[]");
 let dietaryProfile = JSON.parse(localStorage.getItem("dietaryProfile") || "[]");
+let customAllergies = JSON.parse(localStorage.getItem("customAllergies") || "[]");
+let budgetLimit = parseFloat(localStorage.getItem("budgetLimit") || "0");
+let userNotes = localStorage.getItem("userNotes") || "";
 let budget = parseFloat(localStorage.getItem("budget") || "0");
 let voiceSpeed = parseFloat(localStorage.getItem("voiceSpeed") || "1.0");
 let conversationHistory = [];
 const sessionId = "session_" + Date.now();
 let isProcessing = false;
+
+// Build user profile object for API
+function getUserProfile() {
+    const profile = {};
+    const allAllergies = [...new Set([...customAllergies, ...dietaryProfile.filter(d => d.includes('free')).map(d => d.replace('-free', ''))])];
+    if (allAllergies.length > 0) profile.allergies = allAllergies;
+    if (dietaryProfile.length > 0) profile.dietary = dietaryProfile;
+    if (budgetLimit > 0) profile.budget_limit = budgetLimit;
+    if (userNotes) profile.notes = userNotes;
+    return profile;
+}
 
 // ── Accessibility: Announce to screen readers + speak aloud ──
 function announce(text, alsoSpeak = true) {
@@ -900,11 +966,10 @@ async function askQuestion(question) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 image: capturedImageData,
-                question: dietaryProfile.length > 0 
-                    ? question + " [DIETARY RESTRICTIONS: " + dietaryProfile.join(", ") + ". Flag any products that violate these.]" 
-                    : question,
+                question,
                 session_id: sessionId,
-                shopping_list: shoppingList
+                shopping_list: shoppingList,
+                user_profile: getUserProfile()
             })
         });
         
@@ -1271,6 +1336,115 @@ function restoreDietTags() {
     });
 }
 
+// ── Custom Allergies ──
+function renderAllergyTags() {
+    const container = document.getElementById("allergyTags");
+    container.innerHTML = customAllergies.map((a, i) =>
+        `<button class="diet-tag active" onclick="removeAllergy(${i})" 
+                 aria-label="${a}, tap to remove" style="border-color:var(--danger);color:var(--danger);background:rgba(239,68,68,0.15);">
+            🚨 ${a} ✕
+        </button>`
+    ).join("");
+}
+
+function addAllergy() {
+    const input = document.getElementById("allergyInput");
+    const items = input.value.split(",").map(s => s.trim().toLowerCase()).filter(s => s.length > 0);
+    items.forEach(item => {
+        if (!customAllergies.includes(item)) {
+            customAllergies.push(item);
+        }
+    });
+    input.value = "";
+    localStorage.setItem("customAllergies", JSON.stringify(customAllergies));
+    renderAllergyTags();
+    announce(`Added ${items.join(" and ")} to your allergy list. The AI will watch out for these.`);
+}
+
+function removeAllergy(i) {
+    const removed = customAllergies[i];
+    customAllergies.splice(i, 1);
+    localStorage.setItem("customAllergies", JSON.stringify(customAllergies));
+    renderAllergyTags();
+    announce(`Removed ${removed} from your allergy list.`);
+}
+
+document.getElementById("allergyInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") addAllergy();
+});
+
+function voiceAddAllergy() {
+    voiceInputTo("allergyInput", "Say your allergy, like 'peanuts' or 'shellfish'.", () => addAllergy());
+}
+
+// ── Budget Limit ──
+function saveBudgetLimit() {
+    budgetLimit = parseFloat(document.getElementById("budgetLimitInput").value) || 0;
+    localStorage.setItem("budgetLimit", budgetLimit);
+    if (budgetLimit > 0) {
+        announce(`Budget limit set to $${budgetLimit.toFixed(2)} per item. I'll warn you about pricier items.`);
+    } else {
+        announce("Budget limit cleared.");
+    }
+}
+
+function voiceSetBudget() {
+    voiceInputTo("budgetLimitInput", "Say your maximum price per item, like '10 dollars'.", () => saveBudgetLimit());
+}
+
+// ── User Notes ──
+function saveNotes() {
+    userNotes = document.getElementById("notesInput").value.trim();
+    localStorage.setItem("userNotes", userNotes);
+    announce(userNotes ? `Notes saved: ${userNotes}` : "Notes cleared.");
+}
+
+function voiceSetNotes() {
+    voiceInputTo("notesInput", "Tell me your preferences, like 'I prefer organic products'.", () => saveNotes());
+}
+
+// ── Voice-to-text-field helper ──
+function voiceInputTo(inputId, promptText, callback) {
+    if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
+        announce("Voice input not supported in this browser.");
+        return;
+    }
+    announce(promptText, true);
+    
+    const recog = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+    recog.continuous = false;
+    recog.interimResults = false;
+    recog.lang = "en-US";
+    
+    recog.onresult = (e) => {
+        const text = e.results[0][0].transcript;
+        const input = document.getElementById(inputId);
+        input.value = text;
+        announce(`Got it: "${text}".`);
+        if (callback) setTimeout(callback, 500);
+    };
+    
+    recog.onerror = () => {
+        announce("Didn't catch that. Try again.");
+    };
+    
+    setTimeout(() => recog.start(), 1500);
+}
+
+// ── Restore profile on load ──
+function restoreProfile() {
+    // Allergies
+    renderAllergyTags();
+    // Budget limit
+    if (budgetLimit > 0) {
+        document.getElementById("budgetLimitInput").value = budgetLimit;
+    }
+    // Notes
+    if (userNotes) {
+        document.getElementById("notesInput").value = userNotes;
+    }
+}
+
 // ── Voice Speed ──
 function updateSpeed(val) {
     voiceSpeed = parseFloat(val);
@@ -1375,6 +1549,7 @@ function renderHistory() {
 startCamera();
 renderList();
 restoreDietTags();
+restoreProfile();
 restoreSpeed();
 restoreContrast();
 updateBudgetDisplay();
