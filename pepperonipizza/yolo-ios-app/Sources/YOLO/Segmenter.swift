@@ -94,39 +94,24 @@ public class Segmenter: BasePredictor, @unchecked Sendable {
       // Update timing before capturing values to avoid one-frame lag
       self.updateTime()
 
-      // Capture needed values before async block
-      let capturedMasks = masks
-      let capturedBoxes = boxes
-      let capturedInputSize = self.inputSize
-      let capturedModelInputSize = self.modelInputSize
-      let capturedT2 = self.t2
-      let capturedT4 = self.t4
-      let capturedLabels = self.labels
+      if let processedMasks = generateCombinedMaskImage(
+        detectedObjects: Array(limitedObjects),
+        protos: masks,
+        inputWidth: self.modelInputSize.width,
+        inputHeight: self.modelInputSize.height,
+        threshold: 0.5,
+        returnIndividualMasks: false
+      ) as? (CGImage?, [[[Float]]]?) {
 
-      let capturedDetectedObjects = Array(limitedObjects)
-      DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-        guard
-          let processedMasks = generateCombinedMaskImage(
-            detectedObjects: capturedDetectedObjects,
-            protos: capturedMasks,
-            inputWidth: capturedModelInputSize.width,
-            inputHeight: capturedModelInputSize.height,
-            threshold: 0.5
-
-          ) as? (CGImage?, [[[Float]]])
-        else {
-          DispatchQueue.main.async { [weak self] in
-            self?.isUpdating = false
-          }
-          return
-        }
-        let maskResults = Masks(masks: processedMasks.1, combinedMask: processedMasks.0)
+        let maskResults = Masks(masks: processedMasks.1 ?? [], combinedMask: processedMasks.0)
         let result = YOLOResult(
-          orig_shape: capturedInputSize, boxes: capturedBoxes, masks: maskResults,
-          speed: capturedT2,
-          fps: 1 / capturedT4, names: capturedLabels)
-        // print("[DEBUG-Segmenter] Sending result with \(capturedBoxes.count) boxes to listener")
-        self?.currentOnResultsListener?.on(result: result)
+          orig_shape: self.inputSize, boxes: boxes, masks: maskResults,
+          speed: self.t2,
+          fps: 1 / self.t4, names: self.labels)
+        // print("[DEBUG-Segmenter] Sending result with \(boxes.count) boxes to listener")
+        self.currentOnResultsListener?.on(result: result)
+      } else {
+        self.isUpdating = false
       }
     } else {
       // print("[DEBUG-Segmenter] WARNING: request.results is NOT [VNCoreMLFeatureValueObservation]")
