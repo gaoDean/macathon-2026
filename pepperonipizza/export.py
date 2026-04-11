@@ -15,7 +15,7 @@ MODEL = "yoloe-26m-seg.pt"
 def export_model():
     """
     Export YOLOE model to CoreML format.
-    Supports standard COCO classes and SAVPE (Semantic-Activated Visual Prompt Encoder) 
+    Supports standard COCO classes and SAVPE (Semantic-Activated Visual Prompt Encoder)
     for one-shot visual detection.
     """
     # Look for the model in the expected location
@@ -33,31 +33,31 @@ def export_model():
     model = YOLOE(model_path)
 
     # --- 1. Define Standard COCO Classes ---
-    # YOLOE is an open-vocabulary model. This expanded list focuses on 
+    # YOLOE is an open-vocabulary model. This expanded list focuses on
     # items useful for blind/low-vision navigation and daily life.
     coco_classes = [
-        'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
-        'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat',
-        'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack',
-        'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball',
-        'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket',
-        'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple',
-        'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair',
-        'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse',
-        'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator',
-        'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush',
-        'door', 'door handle', 'door knob', 'window', 'stairs', 'staircase', 'steps',
-        'escalator', 'elevator', 'elevator button', 'light switch', 'wall plug', 'power outlet',
-        'trash can', 'garbage bin', 'fire extinguisher', 'fire alarm', 'smoke detector',
-        'exit sign', 'restroom sign', 'bathroom sign', 'crosswalk', 'curb', 'sidewalk', 'ramp',
-        'cabinet', 'shelf', 'drawer', 'bookshelf', 'rug', 'carpet', 'mirror', 'towel',
-        'soap dispenser', 'soap', 'faucet', 'tap', 'kettle', 'coffee maker', 'mug', 'glass',
-        'pan', 'pot', 'nightstand', 'dresser', 'lamp', 'air conditioner',
-        'fan', 'radiator', 'keys', 'wallet', 'purse', 'credit card', 'eye glasses', 'sunglasses', 
-        'white cane', 'cane', 'charger', 'charging cable', 'hearing aid',
-        'pill bottle', 'medicine bottle', 'toilet paper', 'paper towel', 'tissue box', 'napkin', 
-        'toothpaste', 'razor', 'shampoo', 'conditioner', 'deodorant', 'hair brush', 'comb', 
-        'lotion', 'sunscreen', 'trash bag', 'cleaning spray', 'sponge', 'dish soap', 'laundry detergent'
+    #     'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
+    #     'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat',
+    #     'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack',
+    #     'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball',
+    #     'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket',
+    #     'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple',
+    #     'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair',
+    #     'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse',
+    #     'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator',
+    #     'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush',
+    #     'door', 'door handle', 'door knob', 'window', 'stairs', 'staircase', 'steps',
+    #     'escalator', 'elevator', 'elevator button', 'light switch', 'wall plug', 'power outlet',
+    #     'trash can', 'garbage bin', 'fire extinguisher', 'fire alarm', 'smoke detector',
+    #     'exit sign', 'restroom sign', 'bathroom sign', 'crosswalk', 'curb', 'sidewalk', 'ramp',
+    #     'cabinet', 'shelf', 'drawer', 'bookshelf', 'rug', 'carpet', 'mirror', 'towel',
+    #     'soap dispenser', 'soap', 'faucet', 'tap', 'kettle', 'coffee maker', 'mug', 'glass',
+    #     'pan', 'pot', 'nightstand', 'dresser', 'lamp', 'air conditioner',
+    #     'fan', 'radiator', 'keys', 'wallet', 'purse', 'credit card', 'eye glasses', 'sunglasses',
+    #     'white cane', 'cane', 'charger', 'charging cable', 'hearing aid',
+    #     'pill bottle', 'medicine bottle', 'toilet paper', 'paper towel', 'tissue box', 'napkin',
+    #     'toothpaste', 'razor', 'shampoo', 'conditioner', 'deodorant', 'hair brush', 'comb',
+    #     'lotion', 'sunscreen', 'trash bag', 'cleaning spray', 'sponge', 'dish soap', 'laundry detergent'
     ]
 
     # --- 2. Process SAVPE Visual Prompts ---
@@ -72,11 +72,11 @@ def export_model():
         print(f"Scanning '{visual_prompt_dir}' for visual prompts...")
         image_files = glob.glob(os.path.join(visual_prompt_dir, "*.jpg")) + \
                       glob.glob(os.path.join(visual_prompt_dir, "*.png"))
-        
+
         for img_path in image_files:
             class_name = os.path.splitext(os.path.basename(img_path))[0]
             print(f"  Encoding visual prompt for: {class_name}")
-            
+
             # Look for optional bbox file
             bbox_path = os.path.splitext(img_path)[0] + ".txt"
             bboxes = None
@@ -84,7 +84,7 @@ def export_model():
                 with open(bbox_path, 'r') as f:
                     coords = [float(x) for x in f.read().strip().split(',')]
                     bboxes = [coords] # Expected format is list of lists [[x1, y1, x2, y2]]
-            
+
             # Extract visual embedding using SAVPE branch
             try:
                 embedding = model.get_visual_pe(img_path, bboxes=bboxes)
@@ -108,10 +108,9 @@ def export_model():
     # --- 4. Export to CoreML ---
     print("Exporting to CoreML (imgsz=640)...")
     # half=True for FP16 quantization to save space/memory on iOS
-    model.export(format='coreml', imgsz=640, half=True) 
+    model.export(format='coreml', imgsz=640, half=True)
     print("\n✅ Export complete!")
     print("Your model is ready at: pepperonipizza/YOLOE/" + MODEL.replace(".pt", ".mlpackage"))
 
 if __name__ == "__main__":
     export_model()
-
