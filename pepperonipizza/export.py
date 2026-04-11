@@ -29,21 +29,43 @@ def export_model():
     print(f"Loading model from {model_path}...")
     model = YOLOE(model_path)
 
-    # You can add ANY classes here! YOLOE is an open-vocabulary model.
-    # It understands thousands of concepts (trained on LVIS/Objects365).
-    # Just add the words you want to detect to this list.
+    # YOLOE is an open-vocabulary model trained on LVIS and Objects365.
+    # We can add any natural language classes here.
+    # This expanded list focuses on items useful for blind/low-vision navigation and daily life.
     coco_classes = [
-        # 'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
-        # 'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat',
-        # 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack',
-        # 'umbrella', 'handbag', ' tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball',
-        # 'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket',
-        # 'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple',
-        # 'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair',
-        # 'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse',
-        # 'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator',
-        # 'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush'
-        "price tag"
+        # --- Original COCO 80 ---
+        'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
+        'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat',
+        'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack',
+        'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball',
+        'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket',
+        'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple',
+        'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair',
+        'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse',
+        'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator',
+        'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush',
+
+        # --- Navigation & Structure ---
+        'door', 'door handle', 'door knob', 'window', 'stairs', 'staircase', 'steps',
+        'escalator', 'elevator', 'elevator button', 'light switch', 'wall plug', 'power outlet',
+        'trash can', 'garbage bin', 'fire extinguisher', 'fire alarm', 'smoke detector',
+        'exit sign', 'restroom sign', 'bathroom sign', 'crosswalk', 'curb', 'sidewalk', 'ramp',
+
+        # --- Household Items ---
+        'cabinet', 'shelf', 'drawer', 'bookshelf', 'rug', 'carpet', 'mirror', 'towel',
+        'soap dispenser', 'soap', 'faucet', 'tap', 'kettle', 'coffee maker', 'mug', 'glass',
+        'pan', 'pot', 'nightstand', 'dresser', 'lamp', 'air conditioner',
+        'fan', 'radiator',
+
+        # --- Personal Belongings ---
+        'keys', 'wallet', 'purse', 'credit card', 'eye glasses', 'sunglasses', 'white cane',
+        'cane', 'charger', 'charging cable', 'hearing aid',
+        'pill bottle', 'medicine bottle',
+
+        # --- Utilities & Toiletries ---
+        'toilet paper', 'paper towel', 'tissue box', 'napkin', 'toothpaste', 'razor',
+        'shampoo', 'conditioner', 'deodorant', 'hair brush', 'comb', 'lotion', 'sunscreen',
+        'trash bag', 'cleaning spray', 'sponge', 'dish soap', 'laundry detergent'
     ]
 
     print(f"Setting {len(coco_classes)} COCO classes...")
