@@ -8,6 +8,10 @@
 
 /* Begin PBXBuildFile section */
 		AA00000100000001000000AA /* YOLO in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000200000002000000AA /* YOLO */; };
+		E6E951652F8A0B6D00E29E70 /* MLX in Frameworks */ = {isa = PBXBuildFile; productRef = E6E951642F8A0B6D00E29E70 /* MLX */; };
+		E6E951672F8A0B6D00E29E70 /* MLXNN in Frameworks */ = {isa = PBXBuildFile; productRef = E6E951662F8A0B6D00E29E70 /* MLXNN */; };
+		E6E951692F8A0B6D00E29E70 /* MLXOptimizers in Frameworks */ = {isa = PBXBuildFile; productRef = E6E951682F8A0B6D00E29E70 /* MLXOptimizers */; };
+		E6E9516B2F8A0B6D00E29E70 /* MLXRandom in Frameworks */ = {isa = PBXBuildFile; productRef = E6E9516A2F8A0B6D00E29E70 /* MLXRandom */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -20,6 +24,12 @@
 			path = pepperonipizza;
 			sourceTree = "<group>";
 		};
+		E6E9517F2F8A0BC700E29E70 /* Bonsai-1.7B-mlx-1bit */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = "Bonsai-1.7B-mlx-1bit";
+			path = "pepperonipizza/Bonsai-1.7B-mlx-1bit";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -27,6 +37,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E6E951692F8A0B6D00E29E70 /* MLXOptimizers in Frameworks */,
+				E6E951672F8A0B6D00E29E70 /* MLXNN in Frameworks */,
+				E6E951652F8A0B6D00E29E70 /* MLX in Frameworks */,
+				E6E9516B2F8A0B6D00E29E70 /* MLXRandom in Frameworks */,
 				AA00000100000001000000AA /* YOLO in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -39,6 +53,7 @@
 			children = (
 				E65B964F2F89F84D00188887 /* pepperonipizza */,
 				E65B964E2F89F84D00188887 /* Products */,
+				E6E9517F2F8A0BC700E29E70 /* Bonsai-1.7B-mlx-1bit */,
 			);
 			sourceTree = "<group>";
 		};
@@ -67,10 +82,15 @@
 			);
 			fileSystemSynchronizedGroups = (
 				E65B964F2F89F84D00188887 /* pepperonipizza */,
+				E6E9517F2F8A0BC700E29E70 /* Bonsai-1.7B-mlx-1bit */,
 			);
 			name = pepperonipizza;
 			packageProductDependencies = (
 				AA00000200000002000000AA /* YOLO */,
+				E6E951642F8A0B6D00E29E70 /* MLX */,
+				E6E951662F8A0B6D00E29E70 /* MLXNN */,
+				E6E951682F8A0B6D00E29E70 /* MLXOptimizers */,
+				E6E9516A2F8A0B6D00E29E70 /* MLXRandom */,
 			);
 			productName = pepperonipizza;
 			productReference = E65B964D2F89F84D00188887 /* pepperonipizza.app */;
@@ -102,6 +122,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				AA00000300000003000000AA /* XCLocalSwiftPackageReference "yolo-ios-app" */,
+				E6E951632F8A0B6D00E29E70 /* XCRemoteSwiftPackageReference "mlx-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E65B964E2F89F84D00188887 /* Products */;
@@ -345,10 +366,41 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		E6E951632F8A0B6D00E29E70 /* XCRemoteSwiftPackageReference "mlx-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/PrismML-Eng/mlx-swift.git";
+			requirement = {
+				branch = prism;
+				kind = branch;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		AA00000200000002000000AA /* YOLO */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = YOLO;
+		};
+		E6E951642F8A0B6D00E29E70 /* MLX */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E6E951632F8A0B6D00E29E70 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLX;
+		};
+		E6E951662F8A0B6D00E29E70 /* MLXNN */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E6E951632F8A0B6D00E29E70 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXNN;
+		};
+		E6E951682F8A0B6D00E29E70 /* MLXOptimizers */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E6E951632F8A0B6D00E29E70 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXOptimizers;
+		};
+		E6E9516A2F8A0B6D00E29E70 /* MLXRandom */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E6E951632F8A0B6D00E29E70 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXRandom;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
