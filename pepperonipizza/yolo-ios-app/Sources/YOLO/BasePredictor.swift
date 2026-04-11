@@ -295,6 +295,7 @@ public class BasePredictor: Predictor, @unchecked Sendable {
     onInferenceTime: InferenceTimeListener?
   ) {
     if currentBuffer == nil, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
+      isUpdating = true
       currentBuffer = pixelBuffer
       inputSize = CGSize(
         width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer))
