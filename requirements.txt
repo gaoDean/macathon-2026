@@ -1,0 +1,8 @@
+ultralytics==8.4.37
+google-genai==1.47.0
+opencv-python==4.13.0.92
+python-dotenv==1.2.1
+SpeechRecognition==3.16.0
+pyaudio==0.2.14
+Pillow>=10.0.0
+easyocr==1.7.2
