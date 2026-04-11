@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
-import Vision
-import YOLO
+// YOLOE integration commented out — preserved for future use
+// import Vision
+// import YOLO
 
 struct FilteredDetection {
     var box: CGRect
@@ -10,7 +11,8 @@ struct FilteredDetection {
 
 @MainActor
 class PipelineManager: ObservableObject {
-    @Published var cameraController = YOLOCameraController()
+    // YOLOE camera controller commented out — preserved for future use
+    // @Published var cameraController = YOLOCameraController()
     @Published var isPaused = false
     @Published var targetLabel: String = ""
     @Published var filteredDetection: FilteredDetection?
@@ -23,7 +25,7 @@ class PipelineManager: ObservableObject {
     }
 
     func resumeCamera() {
-        cameraController.resumeInference()
+        // cameraController.resumeInference()
         isPaused = false
     }
 
@@ -41,6 +43,8 @@ class PipelineManager: ObservableObject {
         targetLabel = ""
     }
 
+    // YOLOE result processing commented out — preserved for future use
+    /*
     func updateTarget(with result: YOLOResult) {
         guard !targetLabel.isEmpty else { return }
         // print("🔍 [Scanning] Processing result with \(result.boxes.count) boxes...")
@@ -79,6 +83,7 @@ class PipelineManager: ObservableObject {
 
         updateHaptics()
     }
+    */
 
     private func updateHaptics() {
         guard let detection = filteredDetection else {
