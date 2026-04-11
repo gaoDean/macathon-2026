@@ -13,27 +13,27 @@ import MLXLMTokenizers
 @MainActor
 class PipelineManager: ObservableObject {
     @Published var cameraController = YOLOCameraController()
-    
+
     @Published var isCapturing = false
     @Published var isPaused = false
     @Published var croppedImages: [CroppedDetection] = []
-    
+
     @Published var formattedOCRResult: String?
     @Published var isProcessingLLM = false
-    
+
     // MLX LLM Session
     @Published var isModelLoaded = false
     private var modelLoadingTask: Task<Void, Never>?
     private var modelContainer: ModelContainer?
     private var chatSession: ChatSession?
-    
+
     init() {
         // Load the model in the background
         modelLoadingTask = Task {
             await loadModel()
         }
     }
-    
+
     private func loadModel() async {
         defer {
             Task { @MainActor in
@@ -41,10 +41,16 @@ class PipelineManager: ObservableObject {
             }
         }
         do {
+            print("[PipelineManager] Initial Memory: \(Memory.snapshot().description)")
+
+            // Set a conservative cache limit to prevent excessive growth
+            // 5MB is often enough for recycle-reuse on mobile
+            Memory.cacheLimit = 5 * 1024 * 1024
+
             // 1. Try to find the directory as a folder reference (Blue folder in Xcode)
             var modelURL = Bundle.main.url(forResource: "Bonsai-1.7B-mlx-1bit", withExtension: nil)
-            
-            // 2. Try to find it via resourceURL direct path
+
+            // ... (rest of search logic) ...
             if modelURL == nil {
                 let directURL = Bundle.main.resourceURL?.appendingPathComponent("Bonsai-1.7B-mlx-1bit")
                 if let path = directURL?.path, FileManager.default.fileExists(atPath: path) {
@@ -52,75 +58,74 @@ class PipelineManager: ObservableObject {
                     print("[PipelineManager] Found model via direct resourceURL path.")
                 }
             }
-            
-            // 3. Fallback: Search for config.json anywhere in the bundle
+
             if modelURL == nil {
-                // This will find config.json even if it's at the root or in a differently named folder
                 if let configURL = Bundle.main.url(forResource: "config", withExtension: "json") {
                     modelURL = configURL.deletingLastPathComponent()
-                    print("[PipelineManager] Found model via root config.json fallback at: \(modelURL!.lastPathComponent)")
                 } else {
-                    // Deep search for any config.json in case it's nested differently
                     let enumerator = FileManager.default.enumerator(at: Bundle.main.bundleURL, includingPropertiesForKeys: nil)
                     while let fileURL = enumerator?.nextObject() as? URL {
                         if fileURL.lastPathComponent == "config.json" {
                             modelURL = fileURL.deletingLastPathComponent()
-                            print("[PipelineManager] Found model via deep search at: \(modelURL!.path)")
                             break
                         }
                     }
                 }
             }
-            
+
             guard let finalURL = modelURL else {
-                print("[PipelineManager] Error: Local model directory 'Bonsai-1.7B-mlx-1bit' not found in main bundle.")
-                print("[PipelineManager] Bundle path: \(Bundle.main.bundlePath)")
+                print("[PipelineManager] Error: Local model directory not found.")
                 return
             }
-            
-            // Using MLXHuggingFace's HuggingFaceModel() / TokenizersLoader()
+
+            print("[PipelineManager] Loading model container...")
             let container = try await loadModelContainer(
                 from: finalURL,
                 using: TokenizersLoader()
             )
             self.modelContainer = container
-            
+
+            print("[PipelineManager] After Loading Memory: \(Memory.snapshot().description)")
+
             // Set explicit generation parameters
             let params = GenerateParameters(maxTokens: 256, temperature: 0.7)
             self.chatSession = ChatSession(container, generateParameters: params)
-            
-            print("[PipelineManager] Bonsai local model successfully loaded from \(finalURL.lastPathComponent)!")
+
+            // Clear cache immediately after loading to release transient buffers
+            Memory.clearCache()
+            print("[PipelineManager] After ClearCache Memory: \(Memory.snapshot().description)")
+
+            print("[PipelineManager] Bonsai local model successfully loaded!")
         } catch {
             print("[PipelineManager] Failed to load local model: \(error)")
         }
     }
-    
     func takePictureAndProcess(latestResult: YOLOResult?) {
         guard !isCapturing else { return }
         print("[Pipeline] Starting capture and process pipeline...")
         let startTime = CACurrentMediaTime()
-        
+
         isCapturing = true
         isPaused = true
-        
+
         let frozenResult = latestResult
         cameraController.pauseInference()
-        
+
         cameraController.capturePhoto(includingOverlays: false) { [weak self] photo in
             guard let self = self else { return }
             let captureTime = CACurrentMediaTime()
             print("[Pipeline] Photo captured in \(String(format: "%.2f", captureTime - startTime))s")
-            
+
             defer { self.isCapturing = false }
-            
+
             guard let photo = photo, let frozenResult = frozenResult else {
                 print("[Pipeline] Error: No photo or no detections available")
                 return
             }
-            
+
             print("[Pipeline] Extracting \(frozenResult.boxes.count) bounding box images...")
             var crops = extractBoundingBoxImages(from: photo, result: frozenResult)
-            
+
             // Run Vision OCR on each crop
             print("[Pipeline] Running Vision OCR on \(crops.count) crops...")
             let ocrStartTime = CACurrentMediaTime()
@@ -134,12 +139,12 @@ class PipelineManager: ObservableObject {
                     }
                 }
             }
-            
+
             dispatchGroup.notify(queue: .main) {
                 let ocrEndTime = CACurrentMediaTime()
                 print("[Pipeline] OCR completed in \(String(format: "%.2f", ocrEndTime - ocrStartTime))s")
                 self.croppedImages = crops
-                
+
                 // Construct combined string for LLM
                 let combinedText = crops.compactMap { $0.recognizedText }.joined(separator: "\n")
                 if !combinedText.isEmpty {
@@ -151,7 +156,7 @@ class PipelineManager: ObservableObject {
             }
         }
     }
-    
+
     private func formatWithLLM(ocrText: String, pipelineStartTime: Double) {
         Task {
             // Wait for model loading if it is still in progress
@@ -161,20 +166,24 @@ class PipelineManager: ObservableObject {
                 print("[Pipeline] Warning: Chat session not yet initialized or failed. LLM correction skipped.")
                 return
             }
+            
+            // Clear previous session history to free up KV cache memory
+            // Each OCR correction should be an independent task
+            await session.clear()
 
             print("[Pipeline] LLM Session is ready. Preparing prompt...")
             let llmStartTime = CACurrentMediaTime()
             isProcessingLLM = true
 
             let prompt = """
-            You are a helpful assistant. I have performed OCR on a bunch of regions from an image, but the text might be disjointed, contain garbled words, or lack correct spacing.
+            You are a helpful assistant. I have performed OCR on an image, but the text might be disjointed, contain garbled words, or lack correct spacing.
 
             Here are the OCR results:
             \(ocrText)
 
-            Please correct any obvious OCR errors and output a simplified, grammatically correct and formatted version.
+            Please correct any obvious OCR errors and output a simplified, grammatically correct and formatted version. Don't add bold or italic text, nor any lists. Don't include any conversational fluff, only the formatted version.
             """
-            
+
             print("[Pipeline] Sending prompt to LLM (Bonsai). Length: \(prompt.count) chars.")
             // print("[Pipeline] PROMPT: \n\(prompt)") // Optional: Uncomment for full prompt debugging
 
@@ -192,11 +201,11 @@ class PipelineManager: ObservableObject {
                         print("[Pipeline] First token received in \(String(format: "%.2f", ttft))s")
                         firstTokenReceived = true
                     }
-                    
+
                     print("[Pipeline] Chunk #\(tokenCount): '\(chunk)'")
                     combinedResponse += chunk
                 }
-                
+
                 let llmEndTime = CACurrentMediaTime()
                 print("[Pipeline] Stream completed successfully. Total tokens: \(tokenCount), total chars: \(combinedResponse.count)")
 
@@ -206,13 +215,18 @@ class PipelineManager: ObservableObject {
                 print("[Pipeline] LLM Response received in \(String(format: "%.2f", llmEndTime - llmStartTime))s")
                 print("[Pipeline] Total Pipeline Duration: \(String(format: "%.2f", llmEndTime - pipelineStartTime))s")
                 print("[Pipeline] FINAL OUTPUT: \(combinedResponse)")
+                
+                // Clear MLX cache to release intermediate generation buffers
+                Memory.clearCache()
+                print("[Pipeline] Post-inference Memory: \(Memory.snapshot().description)")
             } catch {
                 print("[Pipeline] LLM Error caught: \(error.localizedDescription)")
                 print("[Pipeline] Error details: \(error)")
                 self.isProcessingLLM = false
+                Memory.clearCache()
             }
         }
-    }    
+    }
     func resumeCamera() {
         cameraController.resumeInference()
         isPaused = false
