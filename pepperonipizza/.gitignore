@@ -33,5 +33,6 @@ DerivedData/
 .xcworkspace/
 .swiftpm/
 Package.
+.build/
 
 xuserdata

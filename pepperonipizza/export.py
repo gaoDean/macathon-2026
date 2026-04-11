@@ -9,19 +9,21 @@
 import os
 from ultralytics import YOLOE
 
+MODEL = "yoloe-26m-seg.pt"
+
 def export_model():
     """
     Export YOLOE model to CoreML format with COCO classes baked in.
     """
     # Look for the model in the expected location
-    model_path = "pepperonipizza/YOLOE/yoloe-26s-seg.pt"
-    
+    model_path = "pepperonipizza/YOLOE/" + MODEL
+
     if not os.path.exists(model_path):
         # Try one level up just in case
-        model_path = "YOLOE/yoloe-26s-seg.pt"
+        model_path = "YOLOE/" + MODEL
         if not os.path.exists(model_path):
-            print("Error: yoloe-26s-seg.pt not found.")
-            print("Please ensure your model is at: pepperonipizza/YOLOE/yoloe-26s-seg.pt")
+            print("Error: yoloe-26[xyz]-seg.pt not found.")
+            print("Please ensure your model is at: pepperonipizza/YOLOE/yoloe-26[xyz]-seg.pt")
             return
 
     print(f"Loading model from {model_path}...")
@@ -41,15 +43,16 @@ def export_model():
         # 'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse',
         # 'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator',
         # 'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush'
+        "price tag"
     ]
-    
+
     print(f"Setting {len(coco_classes)} COCO classes...")
     model.set_classes(coco_classes)
 
     print("Exporting to CoreML (imgsz=640)...")
     model.export(format='coreml', imgsz=640, half=True) # FP16 half precision quantisation
     print("\n✅ Export complete!")
-    print("Your model is ready at: pepperonipizza/YOLOE/yoloe-26s-seg.mlpackage")
+    print("Your model is ready at: pepperonipizza/YOLOE/" + MODEL)
 
 if __name__ == "__main__":
     export_model()
