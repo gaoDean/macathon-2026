@@ -61,6 +61,7 @@
             font-size: 18px; font-weight: 700;
             background: linear-gradient(135deg, #e2e8f0, #94a3b8);
             -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text;
         }
         
         .shopping-badge {
@@ -403,6 +404,99 @@
             color: white; font-size: 16px; font-weight: 600;
             cursor: pointer;
         }
+        /* ── Settings panel ── */
+        .settings-section {
+            background: var(--surface2);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: var(--radius); padding: 16px;
+        }
+        .settings-title {
+            font-size: 14px; font-weight: 600; color: var(--text-dim);
+            margin-bottom: 12px;
+        }
+        .setting-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+        .setting-row:last-child { border: none; }
+        .setting-label { font-size: 14px; }
+        .setting-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+        
+        /* Speed slider */
+        .speed-slider {
+            -webkit-appearance: none; appearance: none;
+            width: 120px; height: 6px;
+            background: rgba(255,255,255,0.15);
+            border-radius: 3px; outline: none;
+        }
+        .speed-slider::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none;
+            width: 22px; height: 22px;
+            border-radius: 50%; background: var(--accent);
+            cursor: pointer;
+        }
+        
+        /* Dietary tags */
+        .diet-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .diet-tag {
+            padding: 6px 14px; border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.15);
+            background: transparent; color: var(--text-dim);
+            font-size: 13px; cursor: pointer; transition: all 0.2s;
+        }
+        .diet-tag.active {
+            background: rgba(99,102,241,0.2);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        
+        /* Budget tracker */
+        .budget-bar {
+            background: var(--surface2);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: var(--radius); padding: 14px;
+            display: flex; align-items: center; gap: 12px;
+        }
+        .budget-total {
+            font-size: 24px; font-weight: 700;
+            color: var(--success);
+        }
+        .budget-label { font-size: 12px; color: var(--text-dim); }
+        .budget-add-btn {
+            margin-left: auto;
+            padding: 8px 14px; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: transparent; color: var(--text);
+            font-size: 13px; cursor: pointer;
+        }
+        
+        /* Conversation history */
+        .history-section {
+            background: var(--surface2);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: var(--radius); padding: 16px;
+        }
+        .history-item {
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+        .history-item:last-child { border: none; }
+        .history-q { font-size: 13px; color: var(--accent); font-weight: 500; }
+        .history-a { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
+        
+        /* High contrast mode */
+        body.high-contrast {
+            --bg: #000000;
+            --surface: #111111;
+            --surface2: #1a1a1a;
+            --text: #ffffff;
+            --text-dim: #cccccc;
+            --accent: #7b7fff;
+        }
+        body.high-contrast .capture-btn { border-width: 5px; }
+        body.high-contrast .quick-btn { border-width: 2px; border-color: #fff; font-size: 16px; }
+        body.high-contrast .status-pill { font-size: 18px; padding: 12px 28px; }
     </style>
 </head>
 <body>
@@ -528,6 +622,64 @@
         <div class="shopping-items" id="shoppingItems" role="list"></div>
     </div>
     
+    <!-- Budget Tracker -->
+    <div class="budget-bar" role="region" aria-label="Budget tracker">
+        <div>
+            <div class="budget-label">Running total</div>
+            <div class="budget-total" id="budgetTotal">$0.00</div>
+        </div>
+        <button class="budget-add-btn" onclick="addToBudget()" aria-label="Add price to budget">+ Add price</button>
+        <button class="budget-add-btn" onclick="resetBudget()" aria-label="Reset budget" style="color:var(--danger)">Reset</button>
+    </div>
+    
+    <!-- Settings: Dietary Profile + Voice Speed + High Contrast -->
+    <div class="settings-section" role="region" aria-label="Settings">
+        <div class="settings-title">⚙️ Settings</div>
+        
+        <div class="setting-row">
+            <div>
+                <div class="setting-label">🔊 Voice speed</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span id="speedLabel" style="font-size:13px;color:var(--text-dim)">1.0×</span>
+                <input type="range" class="speed-slider" id="speedSlider" 
+                       min="0.5" max="2" step="0.1" value="1.0"
+                       aria-label="Voice speed" onchange="updateSpeed(this.value)">
+            </div>
+        </div>
+        
+        <div class="setting-row">
+            <div>
+                <div class="setting-label">🔲 High contrast</div>
+                <div class="setting-sub">Larger text, bolder borders</div>
+            </div>
+            <button class="toggle-switch" id="contrastToggle" onclick="toggleContrast()"
+                    role="switch" aria-checked="false" aria-label="Toggle high contrast mode"></button>
+        </div>
+        
+        <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+            <div class="setting-label">🍽️ Dietary profile</div>
+            <div class="setting-sub">Tap to select — AI will flag these automatically</div>
+            <div class="diet-tags" id="dietTags">
+                <button class="diet-tag" data-diet="nut-free" onclick="toggleDiet(this)">🥜 Nut-free</button>
+                <button class="diet-tag" data-diet="gluten-free" onclick="toggleDiet(this)">🌾 Gluten-free</button>
+                <button class="diet-tag" data-diet="dairy-free" onclick="toggleDiet(this)">🥛 Dairy-free</button>
+                <button class="diet-tag" data-diet="vegan" onclick="toggleDiet(this)">🌱 Vegan</button>
+                <button class="diet-tag" data-diet="vegetarian" onclick="toggleDiet(this)">🥬 Vegetarian</button>
+                <button class="diet-tag" data-diet="halal" onclick="toggleDiet(this)">☪️ Halal</button>
+                <button class="diet-tag" data-diet="kosher" onclick="toggleDiet(this)">✡️ Kosher</button>
+                <button class="diet-tag" data-diet="low-sodium" onclick="toggleDiet(this)">🧂 Low sodium</button>
+                <button class="diet-tag" data-diet="sugar-free" onclick="toggleDiet(this)">🍬 Sugar-free</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Conversation History -->
+    <div class="history-section" role="region" aria-label="Conversation history">
+        <div class="settings-title">💬 History</div>
+        <div id="historyList"><div style="font-size:13px;color:var(--text-dim)">Your questions and answers will appear here.</div></div>
+    </div>
+    
     <div class="bottom-spacer"></div>
 </main>
 
@@ -571,6 +723,10 @@ let stream = null;
 let capturedImageData = null;
 let facingMode = "environment";
 let shoppingList = JSON.parse(localStorage.getItem("shoppingList") || "[]");
+let dietaryProfile = JSON.parse(localStorage.getItem("dietaryProfile") || "[]");
+let budget = parseFloat(localStorage.getItem("budget") || "0");
+let voiceSpeed = parseFloat(localStorage.getItem("voiceSpeed") || "1.0");
+let conversationHistory = [];
 const sessionId = "session_" + Date.now();
 let isProcessing = false;
 
@@ -739,7 +895,9 @@ async function askQuestion(question) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 image: capturedImageData,
-                question,
+                question: dietaryProfile.length > 0 
+                    ? question + " [DIETARY RESTRICTIONS: " + dietaryProfile.join(", ") + ". Flag any products that violate these.]" 
+                    : question,
                 session_id: sessionId,
                 shopping_list: shoppingList
             })
@@ -767,6 +925,10 @@ async function askQuestion(question) {
         
         setStatus("🔊 Speaking...", "speaking");
         speak(data.response);
+        
+        // Add to conversation history
+        conversationHistory.push({ q: question, a: data.response, time: new Date().toLocaleTimeString() });
+        renderHistory();
         
     } catch (e) {
         setStatus("Connection error", "error");
@@ -870,7 +1032,7 @@ function speak(text) {
     if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(text);
-        utter.rate = 0.95;
+        utter.rate = voiceSpeed;
         utter.pitch = 1.0;
         utter.onend = () => {
             setStatus("Ask another question", "captured");
@@ -1025,9 +1187,110 @@ document.addEventListener("keydown", (e) => {
     }
 });
 
+// ── Dietary Profile ──
+function toggleDiet(el) {
+    const diet = el.dataset.diet;
+    el.classList.toggle("active");
+    if (el.classList.contains("active")) {
+        if (!dietaryProfile.includes(diet)) dietaryProfile.push(diet);
+    } else {
+        dietaryProfile = dietaryProfile.filter(d => d !== diet);
+    }
+    localStorage.setItem("dietaryProfile", JSON.stringify(dietaryProfile));
+    announce(`Dietary profile updated: ${dietaryProfile.length > 0 ? dietaryProfile.join(", ") : "none set"}.`, false);
+}
+
+function restoreDietTags() {
+    document.querySelectorAll(".diet-tag").forEach(el => {
+        if (dietaryProfile.includes(el.dataset.diet)) {
+            el.classList.add("active");
+        }
+    });
+}
+
+// ── Voice Speed ──
+function updateSpeed(val) {
+    voiceSpeed = parseFloat(val);
+    document.getElementById("speedLabel").textContent = voiceSpeed.toFixed(1) + "×";
+    localStorage.setItem("voiceSpeed", voiceSpeed);
+    // Test the speed
+    speak("Voice speed is now " + voiceSpeed.toFixed(1));
+}
+
+function restoreSpeed() {
+    document.getElementById("speedSlider").value = voiceSpeed;
+    document.getElementById("speedLabel").textContent = voiceSpeed.toFixed(1) + "×";
+}
+
+// ── High Contrast ──
+let highContrast = localStorage.getItem("highContrast") === "true";
+
+function toggleContrast() {
+    highContrast = !highContrast;
+    document.body.classList.toggle("high-contrast", highContrast);
+    const toggle = document.getElementById("contrastToggle");
+    toggle.classList.toggle("active", highContrast);
+    toggle.setAttribute("aria-checked", highContrast);
+    localStorage.setItem("highContrast", highContrast);
+    announce(highContrast ? "High contrast mode on." : "High contrast mode off.");
+}
+
+function restoreContrast() {
+    if (highContrast) {
+        document.body.classList.add("high-contrast");
+        document.getElementById("contrastToggle").classList.add("active");
+        document.getElementById("contrastToggle").setAttribute("aria-checked", "true");
+    }
+}
+
+// ── Budget Tracker ──
+function updateBudgetDisplay() {
+    document.getElementById("budgetTotal").textContent = "$" + budget.toFixed(2);
+}
+
+function addToBudget() {
+    const priceStr = prompt("Enter price to add (e.g. 4.50):");
+    if (priceStr) {
+        const price = parseFloat(priceStr);
+        if (!isNaN(price) && price > 0) {
+            budget += price;
+            localStorage.setItem("budget", budget);
+            updateBudgetDisplay();
+            announce(`Added $${price.toFixed(2)}. Running total: $${budget.toFixed(2)}.`);
+        }
+    }
+}
+
+function resetBudget() {
+    budget = 0;
+    localStorage.setItem("budget", "0");
+    updateBudgetDisplay();
+    announce("Budget reset to zero.");
+}
+
+// ── Conversation History ──
+function renderHistory() {
+    const container = document.getElementById("historyList");
+    if (conversationHistory.length === 0) {
+        container.innerHTML = '<div style="font-size:13px;color:var(--text-dim)">Your questions and answers will appear here.</div>';
+        return;
+    }
+    container.innerHTML = conversationHistory.slice().reverse().map(h => 
+        `<div class="history-item">
+            <div class="history-q">🗣️ ${h.q} <span style="font-size:11px;color:var(--text-dim)">${h.time}</span></div>
+            <div class="history-a">${h.a.length > 150 ? h.a.slice(0, 150) + '...' : h.a}</div>
+        </div>`
+    ).join("");
+}
+
 // ── Init ──
 startCamera();
 renderList();
+restoreDietTags();
+restoreSpeed();
+restoreContrast();
+updateBudgetDisplay();
+renderHistory();
 
 // Show help on first visit
 if (!localStorage.getItem("helpSeen")) {
