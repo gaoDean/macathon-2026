@@ -48,7 +48,7 @@ Rules:
 - Give spatial directions: "left side", "top shelf", "third from the right"
 - Always mention prices when visible
 - Speak naturally like a helpful friend
-- If you're not confident about a price or product name, say "I think" or "it looks like""""
+- If you're not confident about a price or product name, say 'I think' or 'it looks like'"""
 
 # YOLOE classes for grocery/navigation
 SHELF_CLASSES = [
