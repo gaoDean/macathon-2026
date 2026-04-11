@@ -28,25 +28,31 @@ class PipelineManager: ObservableObject {
     }
 
     func startScanning(for label: String) {
-        self.targetLabel = label.lowercased()
+        print("🎯 [Scanning] Starting for label: '\(label)'")
+        self.targetLabel = label.lowercased().trimmingCharacters(in: .whitespaces)
         self.isPaused = false
         hapticManager.startContinuousHaptic()
     }
 
     func stopScanning() {
+        print("🛑 [Scanning] Stopping.")
         hapticManager.stop()
         filteredDetection = nil
+        targetLabel = ""
     }
 
     func updateTarget(with result: YOLOResult) {
+        guard !targetLabel.isEmpty else { return }
+        // print("🔍 [Scanning] Processing result with \(result.boxes.count) boxes...")
+
         // Filter for targetLabel
-        let matches = result.boxes.filter { $0.cls.lowercased() == targetLabel }
-        
+        let matches = result.boxes.filter { $0.cls.lowercased().contains(targetLabel) || targetLabel.contains($0.cls.lowercased()) }
+
         if let bestMatch = matches.max(by: { $0.conf < $1.conf }) {
             // Apply EMA
             let newBox = bestMatch.xywhn
             let newConf = bestMatch.conf
-            
+
             if let current = filteredDetection {
                 let smoothedBox = CGRect(
                     x: current.box.origin.x * (1 - alpha) + newBox.origin.x * alpha,
@@ -70,7 +76,7 @@ class PipelineManager: ObservableObject {
                 }
             }
         }
-        
+
         updateHaptics()
     }
 
@@ -79,24 +85,25 @@ class PipelineManager: ObservableObject {
             hapticManager.updateHaptic(intensity: 0, sharpness: 0)
             return
         }
-        
+
         // Intensity logic: Area * Centering^2 * Confidence
         let area = Float(detection.box.width * detection.box.height)
-        
+
         // Centering: 1.0 - distance from (0.5, 0.5)
         let centerX = Float(detection.box.midX)
         let centerY = Float(detection.box.midY)
         let dx = centerX - 0.5
         let dy = centerY - 0.5
         let dist = sqrt(dx*dx + dy*dy)
-        let centering = max(0, 1.0 - (dist / 0.707)) // 0.707 is max distance from center to corner
-        
+        let centering = max(0, 1.0 - (dist / 0.5)) // Sharper centering falloff
+
         let magnitude = area * pow(Float(centering), 2) * detection.confidence
-        
-        // Map to [0, 1] - might need tuning
-        let intensity = min(1.0, magnitude * 5.0) // Boost a bit
+
+        // Map to [0, 1] - boosting significantly to be noticeable
+        let intensity = min(1.0, magnitude * 100.0)
         let sharpness = Float(centering) // Crisper when centered
-        
+
+        // print("[Haptics] Magnitude: \(magnitude), Intensity: \(intensity), Sharpness: \(sharpness)")
         hapticManager.updateHaptic(intensity: intensity, sharpness: sharpness)
     }
 }
