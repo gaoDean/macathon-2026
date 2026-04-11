@@ -113,19 +113,12 @@ struct DetectionView: View {
     @ObservedObject var pipelineManager: PipelineManager
     var onBack: () -> Void
 
-    @State private var latestResult: YOLOResult?
-    @State private var showCroppedSheet = false
-
     var body: some View {
         ZStack {
             YOLOCamera(
                 searchText: searchText,
                 controller: pipelineManager.cameraController,
-                onResult: { result in
-                    if !pipelineManager.isPaused {
-                        self.latestResult = result
-                    }
-                }
+                onResult: { _ in }
             )
             .ignoresSafeArea()
 
@@ -149,150 +142,6 @@ struct DetectionView: View {
                 .padding(.top, 8)
 
                 Spacer()
-
-                HStack {
-                    Button(action: {
-                        pipelineManager.takePictureAndProcess(latestResult: latestResult)
-                        showCroppedSheet = true
-                    }) {
-                        HStack {
-                            if !pipelineManager.isModelLoaded {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                    .padding(.trailing, 4)
-                            }
-                            Text(pipelineManager.isModelLoaded ? "Take Picture" : "Loading Model...")
-                        }
-                        .font(.headline)
-                        .padding()
-                        .frame(minWidth: 140)
-                        .background(pipelineManager.isModelLoaded ? Color.blue : Color.gray)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
-                    }
-                    .disabled(!pipelineManager.isModelLoaded)
-
-                    Button(action: {
-                        pipelineManager.resumeCamera()
-                        showCroppedSheet = false
-                    }) {
-                        Text("Resume")
-                            .font(.headline)
-                            .padding()
-                            .background(Color.green)
-                            .foregroundColor(.white)
-                            .cornerRadius(10)
-                    }
-                }
-                .padding(.bottom, 30)
-            }
-        }
-        .sheet(isPresented: $showCroppedSheet) {
-            CroppedImagesView(
-                pipelineManager: pipelineManager,
-                onDismiss: {
-                    showCroppedSheet = false
-                }
-            )
-        }
-    }
-}
-
-// MARK: - Cropped Images Review View
-
-struct CroppedImagesView: View {
-    @ObservedObject var pipelineManager: PipelineManager
-    var onDismiss: () -> Void
-
-    var body: some View {
-        NavigationView {
-            ScrollView {
-                LazyVStack(spacing: 16) {
-                    if pipelineManager.isProcessingLLM {
-                        VStack(spacing: 12) {
-                            ProgressView()
-                            Text("Bonsai is correcting text...")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
-                    } else if let result = pipelineManager.formattedOCRResult {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("LLM Correction")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundColor(.blue)
-                            
-                            Text(result)
-                                .font(.system(size: 16, weight: .medium, design: .serif))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.blue.opacity(0.1))
-                        .cornerRadius(12)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.blue.opacity(0.3), lineWidth: 1)
-                        )
-                    }
-
-                    Text("\(pipelineManager.croppedImages.count) regions captured")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .padding(.top, 8)
-
-                    ForEach(pipelineManager.croppedImages) { crop in
-                        VStack(alignment: .leading, spacing: 8) {
-                            // Cropped image
-                            Image(uiImage: crop.image)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(maxHeight: 200)
-                                .cornerRadius(8)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                )
-
-                            // Label + confidence
-                            HStack {
-                                Text(crop.label)
-                                    .font(.system(size: 14, weight: .bold))
-                                Spacer()
-                                Text(String(format: "%.1f%%", crop.confidence * 100))
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            if let text = crop.recognizedText {
-                                Text("OCR:")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                                Text(text)
-                                    .font(.system(size: 14, design: .serif))
-                                    .foregroundColor(.primary)
-                            } else {
-                                Text("No text detected")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .padding()
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
-                    }
-                }
-                .padding()
-            }
-            .navigationTitle("Captured Regions")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done", action: onDismiss)
-                }
             }
         }
     }
