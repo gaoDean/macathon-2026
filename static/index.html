@@ -437,38 +437,42 @@
             cursor: pointer;
         }
         
-        /* Dietary tags */
-        .diet-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        /* Dietary tags — large touch targets for accessibility */
+        .diet-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
         .diet-tag {
-            padding: 6px 14px; border-radius: 20px;
-            border: 1px solid rgba(255,255,255,0.15);
-            background: transparent; color: var(--text-dim);
-            font-size: 13px; cursor: pointer; transition: all 0.2s;
+            padding: 12px 18px; border-radius: 24px;
+            border: 2px solid rgba(255,255,255,0.2);
+            background: transparent; color: var(--text);
+            font-size: 15px; font-weight: 500;
+            cursor: pointer; transition: all 0.2s;
+            min-height: 48px;
+            display: flex; align-items: center;
         }
         .diet-tag.active {
-            background: rgba(99,102,241,0.2);
+            background: rgba(99,102,241,0.25);
             border-color: var(--accent);
             color: var(--accent);
         }
         
-        /* Budget tracker */
+        /* Budget tracker — large, clear, spoken */
         .budget-bar {
             background: var(--surface2);
             border: 1px solid rgba(255,255,255,0.06);
-            border-radius: var(--radius); padding: 14px;
-            display: flex; align-items: center; gap: 12px;
+            border-radius: var(--radius); padding: 16px;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
         }
         .budget-total {
-            font-size: 24px; font-weight: 700;
+            font-size: 28px; font-weight: 700;
             color: var(--success);
         }
-        .budget-label { font-size: 12px; color: var(--text-dim); }
+        .budget-label { font-size: 13px; color: var(--text-dim); }
+        .budget-hint { font-size: 12px; color: var(--text-dim); width: 100%; margin-top: 4px; }
         .budget-add-btn {
-            margin-left: auto;
-            padding: 8px 14px; border-radius: 10px;
-            border: 1px solid rgba(255,255,255,0.1);
+            padding: 12px 18px; border-radius: 12px;
+            border: 2px solid rgba(255,255,255,0.15);
             background: transparent; color: var(--text);
-            font-size: 13px; cursor: pointer;
+            font-size: 15px; font-weight: 500;
+            cursor: pointer; min-height: 48px;
         }
         
         /* Conversation history */
@@ -623,13 +627,14 @@
     </div>
     
     <!-- Budget Tracker -->
-    <div class="budget-bar" role="region" aria-label="Budget tracker">
+    <div class="budget-bar" role="region" aria-label="Budget tracker. Say 'add 5 dollars to budget' or 'what is my total' or 'reset budget'">
         <div>
-            <div class="budget-label">Running total</div>
+            <div class="budget-label">🧾 Running total</div>
             <div class="budget-total" id="budgetTotal">$0.00</div>
         </div>
-        <button class="budget-add-btn" onclick="addToBudget()" aria-label="Add price to budget">+ Add price</button>
-        <button class="budget-add-btn" onclick="resetBudget()" aria-label="Reset budget" style="color:var(--danger)">Reset</button>
+        <button class="budget-add-btn" onclick="voiceBudgetAdd()" aria-label="Add price to budget by voice">🎤 Add price</button>
+        <button class="budget-add-btn" onclick="resetBudget()" aria-label="Reset budget" style="color:var(--danger);border-color:rgba(239,68,68,0.3)">🗑️ Reset</button>
+        <div class="budget-hint">💡 Say "add $4.50 to budget" or "what's my total"</div>
     </div>
     
     <!-- Settings: Dietary Profile + Voice Speed + High Contrast -->
@@ -659,7 +664,7 @@
         
         <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
             <div class="setting-label">🍽️ Dietary profile</div>
-            <div class="setting-sub">Tap to select — AI will flag these automatically</div>
+            <div class="setting-sub">Tap to select, or say "I'm vegan" / "I'm allergic to nuts"</div>
             <div class="diet-tags" id="dietTags">
                 <button class="diet-tag" data-diet="nut-free" onclick="toggleDiet(this)">🥜 Nut-free</button>
                 <button class="diet-tag" data-diet="gluten-free" onclick="toggleDiet(this)">🌾 Gluten-free</button>
@@ -949,13 +954,25 @@ const ALLERGEN_KEYWORDS = [
 
 function checkAllergens(text) {
     const lower = text.toLowerCase();
-    const found = ALLERGEN_KEYWORDS.filter(a => lower.includes(a));
+    // Check against both universal allergens AND user's dietary profile
+    const userAllergens = dietaryProfile.map(d => d.replace('-free', '').replace('low-', ''));
+    const allKeywords = [...new Set([...ALLERGEN_KEYWORDS, ...userAllergens])];
+    const found = allKeywords.filter(a => lower.includes(a));
     const alertEl = document.getElementById("allergenAlert");
     
     if (found.length > 0) {
-        document.getElementById("allergenText").textContent = 
-            `Possible allergens mentioned: ${found.join(", ")}. Ask me to read the ingredients for more details.`;
+        const msg = `⚠️ Warning! Possible allergens detected: ${found.join(", ")}. Ask me to read the ingredients for more details.`;
+        document.getElementById("allergenText").textContent = msg;
         alertEl.classList.add("visible");
+        // Strong haptic warning for blind users
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+        // Speak the warning BEFORE the main response
+        if ('speechSynthesis' in window) {
+            const warn = new SpeechSynthesisUtterance(`Allergen warning! ${found.join(" and ")} detected.`);
+            warn.rate = voiceSpeed;
+            warn.pitch = 1.2;
+            window.speechSynthesis.speak(warn);
+        }
     } else {
         alertEl.classList.remove("visible");
     }
@@ -992,6 +1009,52 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
             const item = lower.replace(/add|to list|to my list|please/gi, "").trim();
             if (item) { shoppingList.push(item); renderList(); announce(`Added ${item} to your list.`); }
             return;
+        }
+        
+        // Budget voice commands
+        const budgetMatch = lower.match(/add \$?(\d+\.?\d*) (?:to |to my )?budget/);
+        if (budgetMatch) {
+            const price = parseFloat(budgetMatch[1]);
+            budget += price;
+            localStorage.setItem("budget", budget);
+            updateBudgetDisplay();
+            announce(`Added $${price.toFixed(2)} to budget. Total is now $${budget.toFixed(2)}.`);
+            return;
+        }
+        if (lower.includes("my total") || lower.includes("my budget") || lower.includes("how much")) {
+            announce(`Your running total is $${budget.toFixed(2)}.`);
+            return;
+        }
+        if (lower.includes("reset budget") || lower.includes("clear budget")) {
+            resetBudget();
+            return;
+        }
+        
+        // Dietary voice commands
+        const dietMap = {
+            "vegan": "vegan", "vegetarian": "vegetarian",
+            "nut": "nut-free", "nuts": "nut-free", "peanut": "nut-free",
+            "gluten": "gluten-free", "wheat": "gluten-free", "celiac": "gluten-free",
+            "dairy": "dairy-free", "lactose": "dairy-free", "milk": "dairy-free",
+            "halal": "halal", "kosher": "kosher",
+            "sodium": "low-sodium", "salt": "low-sodium",
+            "sugar": "sugar-free"
+        };
+        if (lower.includes("i'm ") || lower.includes("i am ") || lower.includes("allergic")) {
+            let matched = false;
+            for (const [keyword, diet] of Object.entries(dietMap)) {
+                if (lower.includes(keyword) && !dietaryProfile.includes(diet)) {
+                    dietaryProfile.push(diet);
+                    // Activate the visual tag too
+                    document.querySelectorAll('.diet-tag').forEach(el => {
+                        if (el.dataset.diet === diet) el.classList.add('active');
+                    });
+                    localStorage.setItem("dietaryProfile", JSON.stringify(dietaryProfile));
+                    announce(`Got it! Added ${diet} to your dietary profile. I'll watch out for that.`);
+                    matched = true;
+                }
+            }
+            if (matched) return;
         }
         
         askQuestion(text);
@@ -1248,18 +1311,43 @@ function updateBudgetDisplay() {
     document.getElementById("budgetTotal").textContent = "$" + budget.toFixed(2);
 }
 
-function addToBudget() {
-    const priceStr = prompt("Enter price to add (e.g. 4.50):");
-    if (priceStr) {
-        const price = parseFloat(priceStr);
-        if (!isNaN(price) && price > 0) {
+function voiceBudgetAdd() {
+    if (!recognition) {
+        announce("Voice not supported. Say 'add 5 dollars to budget' using the main microphone button.");
+        return;
+    }
+    announce("How much? Say the price, like '4 dollars 50'.", true);
+    
+    // Create a temporary one-shot recognition for the price
+    const priceRecog = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+    priceRecog.continuous = false;
+    priceRecog.interimResults = false;
+    priceRecog.lang = "en-US";
+    
+    priceRecog.onresult = (e) => {
+        const text = e.results[0][0].transcript.toLowerCase();
+        // Extract number from speech like "4.50", "four fifty", "$3"
+        const numMatch = text.match(/(\d+\.?\d*)/);
+        if (numMatch) {
+            const price = parseFloat(numMatch[1]);
             budget += price;
             localStorage.setItem("budget", budget);
             updateBudgetDisplay();
-            announce(`Added $${price.toFixed(2)}. Running total: $${budget.toFixed(2)}.`);
+            announce(`Added $${price.toFixed(2)} to your budget. Running total: $${budget.toFixed(2)}.`);
+        } else {
+            announce("I didn't catch a price. Try again or say 'add $5 to budget' using the microphone.");
         }
-    }
+    };
+    
+    priceRecog.onerror = () => {
+        announce("Didn't catch that. Try saying the price again.");
+    };
+    
+    setTimeout(() => priceRecog.start(), 1500);
 }
+
+// Keep the old function name as an alias
+function addToBudget() { voiceBudgetAdd(); }
 
 function resetBudget() {
     budget = 0;
