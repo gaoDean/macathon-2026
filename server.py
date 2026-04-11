@@ -4,6 +4,7 @@ Runs on your Mac, accessed from iPhone via Safari.
 """
 import os, sys, time, json, base64, io, warnings, subprocess
 import threading
+import urllib.request, urllib.error
 
 warnings.filterwarnings("ignore")
 os.environ["YOLO_VERBOSE"] = "False"
@@ -294,6 +295,46 @@ ai = AIEngine()
 sessions = {}
 
 
+# ── OpenFoodFacts Barcode Lookup ─────────────────────────
+def lookup_barcode(barcode):
+    """Look up a barcode on OpenFoodFacts. Returns dict or None."""
+    barcode = barcode.strip().replace(" ", "")
+    if not barcode or len(barcode) < 8:
+        return None
+    try:
+        url = f"https://world.openfoodfacts.org/api/v2/product/{barcode}.json?fields=product_name,brands,allergens_tags,traces_tags,nutriscore_grade,nova_group,ingredients_text,nutriments,nutrient_levels"
+        req = urllib.request.Request(url, headers={"User-Agent": "ShelfSight/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode())
+            if data.get("status") != 1:
+                return None
+            p = data["product"]
+            result = {
+                "barcode": barcode,
+                "name": p.get("product_name", "Unknown"),
+                "brand": p.get("brands", "Unknown"),
+                "nutriscore": p.get("nutriscore_grade", "?").upper(),
+                "nova": p.get("nova_group", "?"),
+                "allergens": [a.replace("en:", "") for a in p.get("allergens_tags", [])],
+                "traces": [t.replace("en:", "") for t in p.get("traces_tags", [])],
+                "ingredients": p.get("ingredients_text", "")[:500],
+                "nutrient_levels": p.get("nutrient_levels", {}),
+            }
+            nm = p.get("nutriments", {})
+            result["nutrition_per_100g"] = {
+                "energy_kcal": round(nm.get("energy-kcal_100g", 0)),
+                "fat": round(nm.get("fat_100g", 0), 1),
+                "saturated_fat": round(nm.get("saturated-fat_100g", 0), 1),
+                "sugars": round(nm.get("sugars_100g", 0), 1),
+                "salt": round(nm.get("salt_100g", 0), 2),
+                "protein": round(nm.get("proteins_100g", 0), 1),
+            }
+            return result
+    except Exception as e:
+        print(f"  ⚠️ OpenFoodFacts lookup failed for {barcode}: {e}")
+        return None
+
+
 # ── API Routes ──────────────────────────────────────────
 
 @app.route("/")
@@ -340,13 +381,41 @@ def analyze():
     # OCR
     ocr_text = ai.extract_text(frame)
     
-    # Barcodes
+    # Barcodes + OpenFoodFacts lookup
     barcode_text = ai.scan_barcodes(frame)
+    off_data = []
+    if barcode_text:
+        # Extract barcode numbers from the text
+        import re
+        codes = re.findall(r'\d{8,13}', barcode_text)
+        for code in codes:
+            product = lookup_barcode(code)
+            if product:
+                off_data.append(product)
+                print(f"  📦 OpenFoodFacts: {product['name']} ({product['brand']}) - Nutri-Score {product['nutriscore']}")
     
     # Handle scan command
     actual_question = question
     if question.lower().strip() in ["scan", "what do you see", "describe", "scan shelf"]:
         actual_question = "List EVERY product visible. For each: name, brand, price, position. Highlight any on special."
+    
+    # Build barcode context for Gemini
+    barcode_context = barcode_text or ""
+    if off_data:
+        barcode_context += "\n\n--- VERIFIED PRODUCT DATA (from OpenFoodFacts database) ---"
+        for p in off_data:
+            barcode_context += f"\nProduct: {p['name']} by {p['brand']}"
+            barcode_context += f"\n  Nutri-Score: {p['nutriscore']}, NOVA group: {p['nova']}"
+            if p['allergens']:
+                barcode_context += f"\n  ⚠️ ALLERGENS: {', '.join(p['allergens'])}"
+            if p['traces']:
+                barcode_context += f"\n  May contain: {', '.join(p['traces'])}"
+            n = p['nutrition_per_100g']
+            barcode_context += f"\n  Per 100g: {n['energy_kcal']}kcal, fat {n['fat']}g, sugar {n['sugars']}g, salt {n['salt']}g, protein {n['protein']}g"
+            levels = p.get('nutrient_levels', {})
+            if levels:
+                barcode_context += f"\n  Levels: " + ", ".join(f"{k}={v}" for k,v in levels.items())
+        barcode_context += "\n---"
     
     # Ask Gemini
     # Re-encode as JPEG for Gemini
@@ -354,7 +423,7 @@ def analyze():
     
     response_text, gemini_ms, model = ai.ask_gemini(
         jpeg.tobytes(), actual_question, yoloe_summary, ocr_text,
-        barcode_text, shopping_list, session["history"], user_profile
+        barcode_context, shopping_list, session["history"], user_profile
     )
     
     total_ms = (time.time() - t_total) * 1000
@@ -372,6 +441,7 @@ def analyze():
         "detections": len(detections),
         "ocr_count": ocr_text.count('"') // 2 if ocr_text else 0,
         "barcodes": barcode_text if barcode_text else None,
+        "barcode_products": off_data if off_data else None,
         "model": model,
         "time_ms": int(total_ms),
     })
@@ -384,6 +454,67 @@ def clear_session():
     if session_id in sessions:
         sessions[session_id] = {"history": [], "last_analysis": None}
     return jsonify({"status": "cleared"})
+
+
+@app.route("/api/barcode", methods=["POST"])
+def barcode_lookup():
+    """Scan a barcode image and look up the product on OpenFoodFacts."""
+    ai.load()
+    
+    data = request.json
+    image_b64 = data.get("image", "")
+    user_profile = data.get("user_profile", {})
+    
+    if "," in image_b64:
+        image_b64 = image_b64.split(",")[1]
+    image_bytes = base64.b64decode(image_b64)
+    
+    nparr = ai.np.frombuffer(image_bytes, ai.np.uint8)
+    frame = ai.cv2.imdecode(nparr, ai.cv2.IMREAD_COLOR)
+    
+    if frame is None:
+        return jsonify({"error": "Invalid image"}), 400
+    
+    # Scan for barcodes
+    barcode_text = ai.scan_barcodes(frame)
+    if not barcode_text:
+        return jsonify({"error": "No barcode found", "suggestion": "Try holding the barcode closer to the camera."})
+    
+    # Extract codes
+    import re
+    codes = re.findall(r'\d{8,13}', barcode_text)
+    if not codes:
+        return jsonify({"error": "No valid barcode detected."})
+    
+    # Look up each barcode
+    products = []
+    for code in codes:
+        product = lookup_barcode(code)
+        if product:
+            # Cross-reference with user allergies
+            user_allergens = []
+            if user_profile.get("allergies"):
+                user_allergens = [a.lower() for a in user_profile["allergies"]]
+            if user_profile.get("dietary"):
+                for d in user_profile["dietary"]:
+                    if "free" in d:
+                        user_allergens.append(d.replace("-free", ""))
+            
+            # Check for matches
+            warnings_list = []
+            all_allergens = product["allergens"] + product["traces"]
+            for pa in all_allergens:
+                for ua in user_allergens:
+                    if ua in pa.lower():
+                        warnings_list.append(pa)
+            product["user_warnings"] = list(set(warnings_list))
+            products.append(product)
+            print(f"  📦 Barcode {code}: {product['name']} ({product['brand']})")
+    
+    if not products:
+        return jsonify({"error": "Barcode scanned but product not found in database.", "barcode": codes[0]})
+    
+    return jsonify({"products": products})
 
 
 # ── Serve static files ──────────────────────────────────

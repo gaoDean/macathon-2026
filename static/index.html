@@ -560,6 +560,22 @@
         </button>
     </div>
     
+    <!-- Scan Barcode button -->
+    <div style="padding:0 16px;margin-bottom:12px;">
+        <button class="quick-btn" id="scanBarcodeBtn"
+                style="width:100%;padding:16px;font-size:17px;min-height:56px;background:linear-gradient(135deg,#059669,#10b981);border-color:#059669;"
+                onclick="scanBarcode()"
+                aria-label="Scan a barcode. Point your camera at a barcode and tap this button to get verified product information.">
+            <span class="qe">📊</span>Scan Barcode — get verified product info
+        </button>
+    </div>
+    
+    <!-- Barcode result card -->
+    <div class="response-card" id="barcodeResultCard" role="region" aria-label="Barcode product information" aria-live="polite">
+        <div class="response-label">📊 Verified Product Info</div>
+        <div id="barcodeResultContent" style="font-size:15px;line-height:1.6;"></div>
+    </div>
+    
     <!-- Type a question -->
     <div class="text-row">
         <input type="text" class="text-input" id="textInput" 
@@ -1015,6 +1031,7 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         
         const lower = text.toLowerCase();
         // Voice commands
+        if (lower.includes("scan barcode") || lower.includes("scan the barcode") || lower.includes("read barcode")) { scanBarcode(); return; }
         if (lower.includes("take a picture") || lower.includes("capture") || lower.includes("snap")) { if (!capturedImageData) capture(); return; }
         if (lower.includes("new picture") || lower.includes("retake")) { resetCapture(); return; }
         if (lower.includes("add") && lower.includes("to list")) {
@@ -1241,6 +1258,102 @@ function voiceFindProduct() {
             askQuestion(`Find "${text.trim()}" on this shelf. Tell me exactly where it is, its price, and if it's on special.`);
         }
     });
+}
+
+// ═══ SCAN BARCODE ═══
+async function scanBarcode() {
+    // Auto-capture if no image yet
+    if (!capturedImageData) {
+        const v = document.getElementById("cameraView");
+        if (!v.srcObject) { announce("Camera not ready. Please wait."); return; }
+        const c = document.createElement("canvas");
+        c.width = v.videoWidth; c.height = v.videoHeight;
+        c.getContext("2d").drawImage(v, 0, 0);
+        capturedImageData = c.toDataURL("image/jpeg", 0.95);
+    }
+    
+    announce("Scanning barcode... Hold steady.", true);
+    if (navigator.vibrate) navigator.vibrate(50);
+    document.getElementById("loadingOverlay").classList.add("visible");
+    document.getElementById("loadingText").textContent = "Scanning barcode...";
+    
+    try {
+        const resp = await fetch("/api/barcode", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                image: capturedImageData,
+                user_profile: getUserProfile()
+            })
+        });
+        const data = await resp.json();
+        
+        if (data.error) {
+            announce(data.error + (data.suggestion ? " " + data.suggestion : ""));
+            if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+            return;
+        }
+        
+        if (data.products && data.products.length > 0) {
+            const p = data.products[0];
+            const nutriScoreMap = { A: "excellent", B: "good", C: "average", D: "poor", E: "bad" };
+            
+            // Build spoken response
+            let speech = `${p.name} by ${p.brand}. `;
+            
+            // Allergen warnings first
+            if (p.user_warnings && p.user_warnings.length > 0) {
+                speech += `WARNING! Contains allergens you're sensitive to: ${p.user_warnings.join(", ")}. `;
+                if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+            } else if (p.allergens && p.allergens.length > 0) {
+                speech += `Contains: ${p.allergens.join(", ")}. `;
+            }
+            if (p.traces && p.traces.length > 0) {
+                speech += `May also contain: ${p.traces.join(", ")}. `;
+            }
+            
+            // Nutri-Score
+            speech += `Nutri-Score ${p.nutriscore}, which is ${nutriScoreMap[p.nutriscore] || "unknown"}. `;
+            if (p.nova) speech += `NOVA group ${p.nova}${p.nova >= 4 ? ", ultra-processed" : ""}. `;
+            
+            // Nutrition
+            const n = p.nutrition_per_100g;
+            speech += `Per 100 grams: ${n.energy_kcal} calories, ${n.fat} grams fat, ${n.sugars} grams sugar, ${n.protein} grams protein.`;
+            
+            // Display in card
+            const card = document.getElementById("barcodeResultCard");
+            const content = document.getElementById("barcodeResultContent");
+            let html = `<strong>${p.name}</strong> — ${p.brand}<br>`;
+            
+            if (p.user_warnings && p.user_warnings.length > 0) {
+                html += `<div style="background:#dc2626;color:white;padding:8px 12px;border-radius:8px;margin:8px 0;font-weight:600;">⚠️ YOUR ALLERGENS: ${p.user_warnings.join(", ")}</div>`;
+            }
+            if (p.allergens.length > 0) {
+                html += `<div style="color:#f59e0b;">🚨 Allergens: ${p.allergens.join(", ")}</div>`;
+            }
+            if (p.traces.length > 0) {
+                html += `<div style="color:#fb923c;">⚠️ May contain: ${p.traces.join(", ")}</div>`;
+            }
+            
+            html += `<div style="margin-top:6px;">📊 Nutri-Score: <strong style="font-size:20px;color:${
+                {A:'#22c55e',B:'#84cc16',C:'#eab308',D:'#f97316',E:'#ef4444'}[p.nutriscore] || 'var(--text)'
+            }">${p.nutriscore}</strong> · NOVA: ${p.nova}${p.nova >= 4 ? ' (ultra-processed)' : ''}</div>`;
+            
+            html += `<div style="margin-top:4px;font-size:13px;color:var(--text-dim);">Per 100g: ${n.energy_kcal}kcal · Fat ${n.fat}g · Sugar ${n.sugars}g · Salt ${n.salt}g · Protein ${n.protein}g</div>`;
+            
+            content.innerHTML = html;
+            card.classList.add("visible");
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            
+            speak(speech);
+            setStatus("📊 Product scanned", "captured");
+        }
+    } catch (e) {
+        announce("Failed to scan barcode. Check your connection.");
+        if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 100]);
+    } finally {
+        document.getElementById("loadingOverlay").classList.remove("visible");
+    }
 }
 
 // ═══ INIT ═══
