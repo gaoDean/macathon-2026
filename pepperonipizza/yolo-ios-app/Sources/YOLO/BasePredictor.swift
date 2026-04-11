@@ -129,6 +129,9 @@ public class BasePredictor: Predictor, @unchecked Sendable {
   /// Flag indicating whether the predictor is currently processing an update.
   public var isUpdating: Bool = false
 
+  /// Optional text to filter detections by class name.
+  public var filterText: String? = nil
+
   /// Required initializer for creating predictor instances.
   ///
   /// This empty initializer is required for the factory pattern used in the `create` method.

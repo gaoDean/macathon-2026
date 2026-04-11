@@ -98,6 +98,7 @@ class YOLOMainTests: XCTestCase {
 class MockPredictor: Predictor, @unchecked Sendable {
   var labels: [String] = []
   var isUpdating: Bool = false
+  var filterText: String? = nil
 
   func predict(
     sampleBuffer: CMSampleBuffer, onResultsListener: ResultsListener?,

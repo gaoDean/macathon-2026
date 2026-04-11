@@ -74,7 +74,15 @@ public class Segmenter: BasePredictor, @unchecked Sendable {
       let alphaOffset: CGFloat = -0.2 * alphaScale
 
       let limitedObjects = detectedObjects.prefix(self.numItemsThreshold)
-      for p in limitedObjects {
+
+      // Filter objects by searchText if available
+      let filteredObjects = limitedObjects.filter { p in
+        guard let query = self.filterText, !query.isEmpty else { return true }
+        let label = self.labels[p.1].lowercased()
+        return label.contains(query.trimmingCharacters(in: .whitespaces).lowercased())
+      }
+
+      for p in filteredObjects {
         let box = p.0
         let rect = CGRect(
           x: box.minX / modelWidth, y: box.minY / modelHeight,
@@ -95,7 +103,7 @@ public class Segmenter: BasePredictor, @unchecked Sendable {
       self.updateTime()
 
       if let processedMasks = generateCombinedMaskImage(
-        detectedObjects: Array(limitedObjects),
+        detectedObjects: Array(filteredObjects),
         protos: masks,
         inputWidth: self.modelInputSize.width,
         inputHeight: self.modelInputSize.height,

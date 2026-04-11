@@ -66,6 +66,9 @@ public protocol Predictor {
 
   /// Flag indicating whether the predictor is currently processing an update.
   var isUpdating: Bool { get set }
+
+  /// Optional text to filter detections by class name.
+  var filterText: String? { get set }
 }
 
 /// Errors that can occur during YOLO model prediction.

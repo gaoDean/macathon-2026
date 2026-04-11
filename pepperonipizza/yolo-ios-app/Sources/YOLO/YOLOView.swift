@@ -93,7 +93,11 @@ public class YOLOView: UIView, VideoCaptureDelegate {
   }
 
   public var onDetection: ((YOLOResult) -> Void)?
-  public var searchText: String?
+  public var searchText: String? {
+    didSet {
+      self.videoCapture.predictor?.filterText = searchText
+    }
+  }
   private var videoCapture: VideoCapture
   private var busy = false
   var task = YOLOTask.detect
@@ -262,6 +266,7 @@ public class YOLOView: UIView, VideoCaptureDelegate {
           print("[DEBUG-YOLOView]   requiresNMS: \(bp.requiresNMS)")
           print("[DEBUG-YOLOView]   confidenceThreshold: \(bp.confidenceThreshold)")
           print("[DEBUG-YOLOView]   iouThreshold: \(bp.iouThreshold)")
+          bp.filterText = self.searchText
         }
         self.videoCapture.predictor = predictor
         self.activityIndicator.stopAnimating()
