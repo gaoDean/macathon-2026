@@ -491,30 +491,30 @@
     </div>
     
     <!-- Quick action buttons -->
-    <div class="quick-grid" role="group" aria-label="Quick questions">
-        <button class="quick-btn" onclick="askQuestion('What products are on this shelf? Include prices.')" aria-label="What's here?">
+    <div class="quick-grid" role="group" aria-label="Quick questions. Each button asks the AI a common shopping question.">
+        <button class="quick-btn" onclick="askQuestion('What products are on this shelf? Include all prices and mention any specials or discounts.')" aria-label="What's here? Describe all products and prices">
             <span class="qe">👀</span>What's here?
         </button>
-        <button class="quick-btn" onclick="askQuestion('What is the cheapest product?')" aria-label="Cheapest product">
-            <span class="qe">💰</span>Cheapest?
+        <button class="quick-btn" onclick="askQuestion('Is anything here on special, on sale, or discounted? Look for any yellow tags, red stickers, or WAS/NOW prices.')" aria-label="Any specials or discounts?">
+            <span class="qe">🌟</span>On special?
         </button>
-        <button class="quick-btn" onclick="askQuestion('Check for allergens in these products based on my profile.')" aria-label="Check allergens">
+        <button class="quick-btn" onclick="voiceFindProduct()" aria-label="Find a specific product. Asks what you're looking for.">
+            <span class="qe">🔍</span>Find product
+        </button>
+        <button class="quick-btn" onclick="askQuestion('Which product is the best value? Compare price per 100g or per litre where visible.')" aria-label="Best value per unit?">
+            <span class="qe">⚖️</span>Best value?
+        </button>
+        <button class="quick-btn" onclick="askQuestion('Check all products for allergens based on my dietary profile. Which ones are safe for me?')" aria-label="Check allergens against my profile">
             <span class="qe">⚠️</span>Allergens?
         </button>
-        <button class="quick-btn" onclick="askQuestion('Read all prices left to right.')" aria-label="Read all prices">
+        <button class="quick-btn" onclick="askQuestion('Read all prices left to right, top to bottom. Say the product name and price for each.')" aria-label="Read all prices">
             <span class="qe">🏷️</span>All prices
         </button>
-        <button class="quick-btn" onclick="askQuestion('Read expiry or best-before dates.')" aria-label="Expiry dates">
-            <span class="qe">📅</span>Expiry dates
+        <button class="quick-btn" onclick="askQuestion('Read the ingredients list and nutrition info on this product. Flag any allergens.')" aria-label="Read ingredients and nutrition">
+            <span class="qe">📋</span>Ingredients
         </button>
-        <button class="quick-btn" onclick="askQuestion('Read the nutrition or ingredients label.')" aria-label="Nutrition info">
-            <span class="qe">📋</span>Nutrition
-        </button>
-        <button class="quick-btn" onclick="askQuestion('Compare products — which is best value?')" aria-label="Compare values">
-            <span class="qe">⚖️</span>Compare
-        </button>
-        <button class="quick-btn" onclick="askQuestion('Describe packaging colors and shapes.')" aria-label="Describe packaging">
-            <span class="qe">🎨</span>Packaging
+        <button class="quick-btn" onclick="askQuestion('Compare the two main products here. Which is cheaper? Which is better value per 100g? Which is healthier?')" aria-label="Compare products">
+            <span class="qe">🔄</span>Compare
         </button>
     </div>
     
@@ -725,27 +725,28 @@
 <div class="help-overlay" id="helpOverlay">
     <div class="help-card">
         <div class="help-title">🦯 Welcome to ShelfSight</div>
+        <div style="font-size:14px;color:var(--text-dim);margin-bottom:12px;text-align:left;">Your grocery shopping assistant. I'll read shelves, find products, and compare prices — all through your earphone.</div>
         <div class="help-step">
             <div class="help-num">1</div>
-            <div class="help-text"><strong>Point & Capture</strong><br>Aim at a shelf. Double-tap or shake to snap.</div>
+            <div class="help-text"><strong>Point & Snap</strong><br>Aim your phone at a shelf. Double-tap or shake to take a photo. I'll auto-describe what I see.</div>
         </div>
         <div class="help-step">
             <div class="help-num">2</div>
-            <div class="help-text"><strong>Ask Anything</strong><br>Tap the big mic button. Say "What's the cheapest?"</div>
+            <div class="help-text"><strong>Ask Anything</strong><br>Tap the mic and ask: "Which is skim milk?", "Is anything on special?", "Which brand is best value per 100g?"</div>
         </div>
         <div class="help-step">
             <div class="help-num">3</div>
-            <div class="help-text"><strong>Quick Buttons</strong><br>Pre-set questions below the camera. No typing needed.</div>
+            <div class="help-text"><strong>Quick Buttons</strong><br>One-tap questions: What's here, On special, Find product, Best value, Allergens, Prices, Ingredients, Compare.</div>
         </div>
         <div class="help-step">
             <div class="help-num">4</div>
-            <div class="help-text"><strong>Your Profile</strong><br>Set allergies & diet in the Profile tab. AI remembers.</div>
+            <div class="help-text"><strong>Your Profile</strong><br>Set allergies & diet in the Profile tab. I'll automatically warn you about unsafe products.</div>
         </div>
         <div class="help-step">
             <div class="help-num">5</div>
-            <div class="help-text"><strong>Hands-Free</strong><br>Turn on to auto-listen after every answer.</div>
+            <div class="help-text"><strong>Hands-Free</strong><br>Toggle on to have a continuous conversation — I'll auto-listen after every answer.</div>
         </div>
-        <button class="help-close" onclick="closeHelp()">Got it — let's go!</button>
+        <button class="help-close" onclick="closeHelp()">Got it — let's shop!</button>
     </div>
 </div>
 
@@ -838,7 +839,7 @@ function capture() {
     if (navigator.vibrate) navigator.vibrate([50, 30, 50]);
     announce("Photo captured! Analyzing now...", true);
     // Auto-describe
-    setTimeout(() => askQuestion("Briefly describe products on this shelf with prices."), 500);
+    setTimeout(() => askQuestion("Describe what's on this shelf. List products with prices left to right. Mention any specials or discounts first."), 500);
 }
 
 function resetCapture() {
@@ -970,6 +971,12 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         if (lower.includes("add") && lower.includes("to list")) {
             const item = lower.replace(/add|to list|to my list|please/gi,"").trim();
             if (item) { shoppingList.push(item); renderList(); announce(`Added ${item} to list.`); }
+            return;
+        }
+        // Find product command
+        const findMatch = lower.match(/(?:find|where is|where's|locate|show me|which (?:one is|is)) (.+)/i);
+        if (findMatch && capturedImageData) {
+            askQuestion(`Find "${findMatch[1]}" on this shelf. Tell me exactly where it is and its price.`);
             return;
         }
         // Budget commands
@@ -1158,8 +1165,25 @@ function checkImageQuality(canvas) {
 }
 
 // ═══ HELP ═══
-function showHelp() { document.getElementById("helpOverlay").classList.add("visible"); announce("Welcome to ShelfSight. Follow the steps to get started.", true); }
-function closeHelp() { document.getElementById("helpOverlay").classList.remove("visible"); localStorage.setItem("helpSeen","true"); announce("Ready! Point your camera at a shelf."); }
+function showHelp() {
+    document.getElementById("helpOverlay").classList.add("visible");
+    announce("Welcome to ShelfSight, your grocery shopping assistant. I'll describe what's on the shelf and answer your questions through your earphone. Let me walk you through.", true);
+}
+function closeHelp() {
+    document.getElementById("helpOverlay").classList.remove("visible");
+    localStorage.setItem("helpSeen","true");
+    announce("Ready! Point your camera at a supermarket shelf and double-tap to capture.");
+}
+
+// ═══ FIND PRODUCT (voice-driven) ═══
+function voiceFindProduct() {
+    if (!capturedImageData) { announce("Take a photo first, then I'll find a product for you."); return; }
+    voiceInputTo(null, "What product are you looking for?", (text) => {
+        if (text && text.trim()) {
+            askQuestion(`Find "${text.trim()}" on this shelf. Tell me exactly where it is, its price, and if it's on special.`);
+        }
+    });
+}
 
 // ═══ INIT ═══
 startCamera();
@@ -1178,7 +1202,7 @@ if (userNotes) document.getElementById("notesInput").value = userNotes;
 
 // Welcome
 if (!localStorage.getItem("helpSeen")) { setTimeout(showHelp, 1500); }
-else { setTimeout(() => announce("ShelfSight ready. Point at a shelf and tap to capture.", true), 1000); }
+else { setTimeout(() => announce("ShelfSight ready. Point at a shelf, double-tap to capture, then ask me anything. Say 'find skim milk' or 'what's on special'.", true), 1000); }
 </script>
 
 </body>
