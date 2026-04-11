@@ -791,15 +791,14 @@ def main():
     yoloe_summary = detector.summarize(detections)
     print(f"  ✓ YOLOE: {len(detections)} objects in {yoloe_ms:.0f}ms")
     
-    ocr_summary = ""  # OCR runs on-demand per question, not upfront
+    ocr_summary = ""  # OCR runs on-demand
     
-    print(f"\n  \U0001f3a4 Ask me anything. Say 'end' to quit.")
-    print(f"  \U0001f4ac I remember our conversation \u2014 ask follow-up questions!")
-    print(f"  \U0001f6d2 Say 'find milk' to add items to your shopping list!")
-    speak("ShelfSight is ready. Point the camera and ask me anything. Say find, followed by an item, to add it to your shopping list.")
+    print(f"\n  📸 Point the camera and say 'take a picture' or press C to capture.")
+    print(f"  🎤 Then ask questions about what you captured!")
+    print(f"  🛒 Say 'find milk' to add items to your shopping list!")
+    speak("ShelfSight is ready. Point your camera at a shelf, then say take a picture to capture it.")
     
     # ── Threaded voice listener ──
-    # Runs voice recognition in background so camera preview stays live
     import threading
     
     voice_result = {"text": None, "ready": True, "quit": False}
@@ -822,30 +821,57 @@ def main():
     listener = threading.Thread(target=voice_listener_thread, daemon=True)
     listener.start()
     
+    # ── State ──
+    mode = "PREVIEW"  # PREVIEW = live camera, CAPTURED = frozen, Q&A
     status = "LISTENING"
-    subtitle = "Speak now..."
+    subtitle = "Say 'take a picture' or press C..."
     det_count = 0
+    captured_frame = None      # The frozen snapshot
+    captured_detections = []   # YOLOE results from snapshot
+    captured_yoloe = ""        # YOLOE summary
+    captured_ocr = ""          # OCR summary
+    captured_barcodes = ""     # Barcode summary
+    
+    def reset_voice():
+        with voice_lock:
+            voice_result["ready"] = True
+            voice_result["text"] = None
     
     while True:
-        # ── Live camera preview (runs every frame, ~30fps) ──
-        if static_image:
-            current_frame = static_frame.copy()
-        else:
-            ret, current_frame = cap.read()
-            if not ret or current_frame is None:
-                continue
+        # ── DISPLAY ──
+        if mode == "PREVIEW":
+            # Live camera feed
+            if static_image:
+                current_frame = static_frame.copy()
+            else:
+                ret, current_frame = cap.read()
+                if not ret or current_frame is None:
+                    continue
+            
+            display = draw_status(current_frame.copy(), status, subtitle, 0, 
+                                  shopping_list.items if shopping_list.items else None)
+            cv2.imshow("ShelfSight", display)
         
-        display = draw_status(current_frame.copy(), status, subtitle, det_count, shopping_list.items if shopping_list.items else None)
-        cv2.imshow("ShelfSight", display)
-        key = cv2.waitKey(16) & 0xFF  # ~60fps
+        elif mode == "CAPTURED" and captured_frame is not None:
+            # Show the captured + analyzed frame
+            display = detector.draw(captured_frame.copy(), captured_detections)
+            display = draw_status(display, status, subtitle, det_count,
+                                  shopping_list.items if shopping_list.items else None)
+            cv2.imshow("ShelfSight", display)
+        
+        key = cv2.waitKey(16) & 0xFF
         
         if key == ord('q'):
             voice_result["quit"] = True
             break
+        elif key == ord('c') or key == ord('C'):
+            # Keyboard capture trigger
+            with voice_lock:
+                voice_result["text"] = "take a picture"
+                voice_result["ready"] = False
         elif key == ord(' '):
-            # Type mode
             status = "READY"
-            subtitle = "Type your question in terminal..."
+            subtitle = "Type in terminal..."
             display = draw_status(current_frame.copy(), status, subtitle, 0)
             cv2.imshow("ShelfSight", display)
             cv2.waitKey(1)
@@ -854,122 +880,154 @@ def main():
             except (EOFError, KeyboardInterrupt):
                 break
             if question:
-                # Process typed question (same as voice)
-                voice_result["text"] = question
-                voice_result["ready"] = False
+                with voice_lock:
+                    voice_result["text"] = question
+                    voice_result["ready"] = False
         
-        # ── Check if voice listener got something ──
+        # ── Check voice input ──
         question = None
         with voice_lock:
             if not voice_result["ready"] and voice_result["text"] is not None:
                 question = voice_result["text"]
+            elif not voice_result["ready"] and voice_result["text"] is None:
+                voice_result["ready"] = True
         
         if question is None:
-            # Check if listener returned None (didn't catch speech)
-            with voice_lock:
-                if not voice_result["ready"] and voice_result["text"] is None:
-                    # Reset listener to try again
-                    voice_result["ready"] = True
             continue
         
         print(f"  🎤 \"{question}\"")
+        q_lower = question.lower().strip()
         
-        # Check exit commands
-        if question.lower().strip() in ["end", "terminate", "stop", "quit", "exit", "bye"]:
+        # ── EXIT ──
+        if q_lower in ["end", "terminate", "stop", "quit", "exit", "bye"]:
             speak("Goodbye! Happy shopping.")
             voice_result["quit"] = True
             break
         
-        # Handle reset
-        if question.lower().strip() in ["new", "reset", "clear", "start over", "new shelf"]:
-            memory.clear()
-            shopping_list.clear()
-            speak("Got it, starting fresh.")
-            with voice_lock:
-                voice_result["ready"] = True
-                voice_result["text"] = None
-            status = "LISTENING"
-            subtitle = "Speak now..."
+        # ── CAPTURE COMMANDS ──
+        capture_triggers = ["take a picture", "take picture", "capture", "snap", 
+                           "take a photo", "take photo", "cheese", "shoot"]
+        if q_lower in capture_triggers or any(q_lower.startswith(t) for t in capture_triggers):
+            status = "CAPTURING"
+            subtitle = "Capturing..."
+            
+            # Get the best possible frame
+            if static_image:
+                captured_frame = static_frame.copy()
+            else:
+                # Flush buffer and grab fresh frame
+                for _ in range(8):
+                    ret, f = cap.read()
+                    if ret and f is not None:
+                        captured_frame = f
+            
+            if captured_frame is None:
+                speak("Couldn't capture. Try again.")
+                reset_voice()
+                status = "LISTENING"
+                subtitle = "Say 'take a picture'..."
+                continue
+            
+            # Play capture sound
+            subprocess.Popen(["afplay", "/System/Library/Sounds/Blow.aiff"])
+            print("  📸 Captured! Analyzing...")
+            
+            # Run full analysis pipeline on captured frame
+            status = "ANALYZING"
+            subtitle = "Running AI analysis..."
+            display = draw_status(captured_frame.copy(), status, subtitle, 0)
+            cv2.imshow("ShelfSight", display)
+            cv2.waitKey(1)
+            
+            # YOLOE
+            captured_detections, yoloe_ms = detector.detect(captured_frame)
+            captured_yoloe = detector.summarize(captured_detections)
+            det_count = len(captured_detections)
+            print(f"  ✓ YOLOE: {det_count} objects in {yoloe_ms:.0f}ms")
+            
+            # OCR
+            captured_ocr = ocr.extract(captured_frame)
+            if captured_ocr:
+                print(f"  ✓ OCR: {captured_ocr.split(chr(10))[0]}")
+            
+            # Barcodes
+            barcodes = barcode_scanner.scan(captured_frame)
+            captured_barcodes = barcode_scanner.format_summary(barcodes)
+            if barcodes:
+                print(f"  📦 Found {len(barcodes)} barcode(s)!")
+            
+            # Switch to CAPTURED mode
+            mode = "CAPTURED"
+            status = "CAPTURED"
+            subtitle = "Ask me about this image! Say 'new picture' to recapture."
+            sound_success()
+            speak("Got it! I can see the shelf. Ask me anything about it. Say new picture to take another one.")
+            
+            reset_voice()
             continue
         
-        # Handle shopping list commands
-        if question.lower().strip() in ["clear list", "empty list", "clear shopping list"]:
+        # ── NEW PICTURE (back to preview) ──
+        if q_lower in ["new picture", "new photo", "retake", "take another", 
+                       "another picture", "new", "reset"]:
+            mode = "PREVIEW"
+            captured_frame = None
+            captured_detections = []
+            memory.clear()
+            status = "LISTENING"
+            subtitle = "Say 'take a picture' or press C..."
+            speak("Ready for a new picture. Point the camera and say take a picture.")
+            reset_voice()
+            continue
+        
+        # ── SHOPPING LIST COMMANDS ──
+        if q_lower in ["clear list", "empty list", "clear shopping list"]:
             shopping_list.clear()
             speak("Shopping list cleared.")
-            with voice_lock:
-                voice_result["ready"] = True
-                voice_result["text"] = None
-            status = "LISTENING"
-            subtitle = "Speak now..."
+            reset_voice()
             continue
         
-        if question.lower().strip().startswith("remove "):
-            item = question.lower().strip()[7:]
+        if q_lower.startswith("remove "):
+            item = q_lower[7:]
             if shopping_list.remove(item):
                 speak(f"Removed {item} from your list.")
             else:
                 speak(f"{item} wasn't on your list.")
-            with voice_lock:
-                voice_result["ready"] = True
-                voice_result["text"] = None
-            status = "LISTENING"
-            subtitle = "Speak now..."
+            reset_voice()
             continue
         
-        # Check if user is adding to shopping list
         list_item = shopping_list.parse_add_command(question)
         if list_item:
             shopping_list.add(list_item)
             sound_success()
-            print(f"  \U0001f6d2 Added to shopping list: {list_item}")
+            print(f"  🛒 Added: {list_item}")
             speak(f"Added {list_item} to your shopping list. I'll help you find it.")
-            with voice_lock:
-                voice_result["ready"] = True
-                voice_result["text"] = None
-            status = "LISTENING"
+            reset_voice()
             subtitle = f"Looking for: {', '.join(shopping_list.items)}"
             continue
         
-        # ── SNAPSHOT + ANALYZE ──
+        # ── Q&A (requires captured image) ──
+        if mode != "CAPTURED" or captured_frame is None:
+            speak("Take a picture first. Say take a picture or press C.")
+            reset_voice()
+            continue
+        
         status = "THINKING"
         subtitle = f'"{question}"'
         
-        # Get freshest frame
-        snapshot = current_frame
-        if not static_image:
-            for _ in range(5):
-                ret, f = cap.read()
-                if ret and f is not None:
-                    snapshot = f
-        
-        # Run detection + OCR + barcodes on snapshot
-        print("  \u23f3 Analyzing...")
-        detections, _ = detector.detect(snapshot)
-        yoloe_summary = detector.summarize(detections)
-        ocr_summary = ocr.extract(snapshot)
-        barcodes = barcode_scanner.scan(snapshot)
-        barcode_summary = barcode_scanner.format_summary(barcodes)
-        if barcodes:
-            print(f"  \U0001f4e6 Found {len(barcodes)} barcode(s)!")
-        det_count = len(detections)
-        
-        # Show detection overlay
-        display = detector.draw(snapshot.copy(), detections)
-        display = draw_status(display, "THINKING", subtitle, det_count)
-        cv2.imshow("ShelfSight", display)
-        cv2.waitKey(1)
-        
-        # Send to Gemini
-        _, jpeg = cv2.imencode('.jpg', snapshot, [cv2.IMWRITE_JPEG_QUALITY, 95])
-        
-        # Handle 'scan shelf' or 'scan' commands
-        is_scan = question.lower().strip() in ["scan", "scan shelf", "scan this shelf", "what's here", "what do you see", "describe"]
+        # Handle scan command
+        is_scan = q_lower in ["scan", "scan shelf", "scan this shelf", "what's here", 
+                              "what do you see", "describe", "describe this"]
+        actual_question = question
         if is_scan:
-            question = "List EVERY product you can see on this shelf. For each one, give: the product name, brand, price if visible, and position. Be thorough."
+            actual_question = "List EVERY product visible. For each: name, brand, price, position. Be thorough."
+        
+        # Encode the captured frame
+        _, jpeg = cv2.imencode('.jpg', captured_frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
         
         try:
             response, elapsed, model = ask_gemini_with_ocr(
-                jpeg.tobytes(), question, yoloe_summary, ocr_summary, memory, shopping_list, barcode_summary
+                jpeg.tobytes(), actual_question, captured_yoloe, captured_ocr, 
+                memory, shopping_list, captured_barcodes
             )
             print(f"  🤖 [{model}, {elapsed:.0f}ms]: {response[:120]}...")
             
@@ -979,22 +1037,16 @@ def main():
             
             status = "SPEAKING"
             subtitle = response[:70]
-            display = draw_status(snapshot.copy(), status, subtitle, det_count)
-            cv2.imshow("ShelfSight", display)
-            cv2.waitKey(1)
-            
             speak(response)
         except Exception as e:
             print(f"  ❌ {e}")
+            sound_error()
             speak("Sorry, something went wrong. Try again.")
         
-        # Reset for next question
-        status = "LISTENING"
-        subtitle = "Speak now..."
-        det_count = 0
-        with voice_lock:
-            voice_result["ready"] = True
-            voice_result["text"] = None
+        # Ready for next question about same image
+        status = "CAPTURED"
+        subtitle = "Ask another question, or say 'new picture'."
+        reset_voice()
     
     voice_result["quit"] = True
     if not static_image:
