@@ -8,6 +8,7 @@ import MLX
 import MLXLLM
 import MLXLMCommon
 import MLXHuggingFace
+import MLXLMTokenizers
 
 @MainActor
 class PipelineManager: ObservableObject {
