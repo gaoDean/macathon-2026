@@ -54,9 +54,9 @@ Takes the full camera photo and the YOLO result, returns an array of cropped ima
 
 The cropped images are stored in `croppedImages: [CroppedDetection]` inside `DetectionView`. Each `.image` is a `UIImage` ready to be passed to an OCR model.
 
-### Option A: Apple Vision Framework (on-device, no dependencies)
+### Option A: Apple Vision Framework (Currently Integrated)
 
-Use `VNRecognizeTextRequest` from Apple's Vision framework. This is the simplest path:
+We are currently using `VNRecognizeTextRequest` from Apple's Vision framework in `ContentView.swift`. This is a built-in, fast, on-device OCR solution.
 
 ```swift
 import Vision
@@ -133,13 +133,12 @@ func ocrViaAPI(image: UIImage) async throws -> String {
 }
 ```
 
-### Recommended Next Steps
+### Recommended Next Steps for Custom Models
 
-1. **Add a `recognizedText` field** to `CroppedDetection` (or create a new wrapper struct).
-2. **Choose an OCR approach** (Vision framework is the fastest to integrate).
-3. **Run OCR on each crop** immediately after `extractBoundingBoxImages()`.
-4. **Display OCR results** in the `CroppedImagesView` sheet below each image.
-5. **Optional**: Add a "Copy All Text" button to the sheet for easy export.
+Currently `ContentView.swift` uses Apple's Vision framework (Option A) to perform OCR and display textual results. If you need a more advanced implementation:
+1. **Choose an advanced OCR approach** like a custom CoreML model (Option B) or a Cloud API (Option C) if Vision isn't sufficient for complex scenes.
+2. **Swap the parsing implementation** within `takePicture()` inside `ContentView.swift`.
+3. **Optional**: Add a "Copy All Text" button to the sheet for easy export.
 
 ---
 

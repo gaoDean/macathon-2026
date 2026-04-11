@@ -7,6 +7,7 @@
 
 import SwiftUI
 import YOLO
+import Vision
 
 struct ContentView: View {
     @State private var searchText = ""
@@ -248,14 +249,29 @@ struct DetectionView: View {
             }
 
             // Crop each bounding box from the captured photo
-            let crops = extractBoundingBoxImages(from: photo, result: frozenResult)
-            croppedImages = crops
-
-            if !crops.isEmpty {
-                showCroppedSheet = true
+            var crops = extractBoundingBoxImages(from: photo, result: frozenResult)
+            
+            // Run OCR on each crop
+            let dispatchGroup = DispatchGroup()
+            for i in 0..<crops.count {
+                dispatchGroup.enter()
+                recognizeText(in: crops[i].image) { text in
+                    DispatchQueue.main.async {
+                        crops[i].recognizedText = text
+                        dispatchGroup.leave()
+                    }
+                }
             }
+            
+            dispatchGroup.notify(queue: .main) {
+                croppedImages = crops
 
-            print("[TakePicture] Extracted \(crops.count) cropped images from \(frozenResult.boxes.count) boxes")
+                if !crops.isEmpty {
+                    showCroppedSheet = true
+                }
+
+                print("[TakePicture] Extracted \(crops.count) cropped images from \(frozenResult.boxes.count) boxes with OCR")
+            }
         }
     }
 
@@ -275,6 +291,7 @@ struct CroppedDetection: Identifiable {
     let image: UIImage
     /// Normalized bounding box (xywhn) from the YOLO result
     let normalizedBox: CGRect
+    var recognizedText: String?
 }
 
 /// Extract sub-images for each detected bounding box from a full camera frame.
@@ -323,6 +340,33 @@ func extractBoundingBoxImages(from photo: UIImage, result: YOLOResult) -> [Cropp
     return crops
 }
 
+// MARK: - OCR Integration
+
+func recognizeText(in image: UIImage, completion: @escaping (String?) -> Void) {
+    guard let cgImage = image.cgImage else {
+        completion(nil)
+        return
+    }
+
+    let request = VNRecognizeTextRequest { request, error in
+        guard let observations = request.results as? [VNRecognizedTextObservation] else {
+            completion(nil)
+            return
+        }
+        let text = observations
+            .compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n")
+        completion(text.isEmpty ? nil : text)
+    }
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = true
+
+    let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+    DispatchQueue.global(qos: .userInitiated).async {
+        try? handler.perform([request])
+    }
+}
+
 // MARK: - Cropped Images Review View
 
 /// Sheet that displays the extracted bounding-box crops for review before OCR.
@@ -358,6 +402,19 @@ struct CroppedImagesView: View {
                                     .font(.system(size: 14, weight: .bold))
                                 Spacer()
                                 Text(String(format: "%.1f%%", crop.confidence * 100))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            if let text = crop.recognizedText {
+                                Text("OCR:")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                                Text(text)
+                                    .font(.system(size: 14, design: .serif))
+                                    .foregroundColor(.primary)
+                            } else {
+                                Text("No text detected")
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundColor(.secondary)
                             }
