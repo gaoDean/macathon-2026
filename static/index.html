@@ -540,7 +540,7 @@
     <div class="action-row">
         <button class="action-btn" id="resetBtn" aria-label="Take new picture">🔄</button>
         <button class="capture-btn" id="captureBtn" aria-label="Take picture"></button>
-        <button class="action-btn" id="flipBtn" aria-label="Switch camera">🔃</button>
+        <button class="action-btn" id="flipBtn" aria-label="Switch between front and back camera. Currently using back camera.">🔃</button>
     </div>
     
     <!-- Big mic button -->
@@ -1185,7 +1185,14 @@ document.getElementById("tapZone").addEventListener("click", () => {
 });
 document.getElementById("captureBtn").onclick = () => capturedImageData ? resetCapture() : capture();
 document.getElementById("resetBtn").onclick = resetCapture;
-document.getElementById("flipBtn").onclick = () => { facingMode = facingMode === "environment" ? "user" : "environment"; startCamera(); };
+document.getElementById("flipBtn").onclick = () => {
+    facingMode = facingMode === "environment" ? "user" : "environment";
+    const label = facingMode === "environment" ? "back" : "front";
+    document.getElementById("flipBtn").setAttribute("aria-label", `Switch camera. Currently using ${label} camera.`);
+    startCamera();
+    haptic("tap");
+    announce(`Switched to ${label} camera.`);
+};
 
 // Shake
 let lastShake = 0;
@@ -1329,6 +1336,10 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
             return;
         }
         if (lower.includes("take a picture") || lower.includes("capture") || lower.includes("snap")) { if (!capturedImageData) capture(); return; }
+        if (lower.includes("flip camera") || lower.includes("switch camera") || lower.includes("front camera") || lower.includes("back camera") || lower.includes("selfie")) {
+            document.getElementById("flipBtn").click();
+            return;
+        }
         if (lower.includes("new picture") || lower.includes("retake")) { resetCapture(); return; }
         if (lower.includes("add") && lower.includes("to list")) {
             const item = lower.replace(/add|to list|to my list|please/gi,"").trim();

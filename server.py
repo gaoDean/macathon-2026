@@ -645,6 +645,7 @@ if __name__ == "__main__":
     
     # Check for SSL certs
     import ssl
+    PORT = 5003
     cert_file = os.path.join(os.path.dirname(__file__), "cert.pem")
     key_file = os.path.join(os.path.dirname(__file__), "key.pem")
     
@@ -652,7 +653,7 @@ if __name__ == "__main__":
     
     if has_ssl:
         print(f"\n  📱 Open on your iPhone (HTTPS):")
-        print(f"     https://{local_ip}:5001")
+        print(f"     https://{local_ip}:{PORT}")
         print(f"\n  ⚠️  Your phone will show a security warning.")
         print(f"     Tap 'Advanced' → 'Proceed' to continue.\n")
         
@@ -660,14 +661,14 @@ if __name__ == "__main__":
         ctx.load_cert_chain(cert_file, key_file)
         
         print(f"  💻 Or on this Mac:")
-        print(f"     https://localhost:5001")
+        print(f"     https://localhost:{PORT}")
     else:
         print(f"\n  ⚠️  No SSL certs found. Camera won't work on iPhone.")
         print(f"  Run: openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 365 -nodes -subj '/CN=ShelfSight'")
         print(f"\n  💻 Testing on Mac only:")
-        print(f"     http://localhost:5001")
+        print(f"     http://localhost:{PORT}")
         ctx = None
     
     print(f"\n  Models will load on first photo capture.\n")
     
-    app.run(host="0.0.0.0", port=5001, debug=False, ssl_context=ctx)
+    app.run(host="0.0.0.0", port=PORT, debug=False, ssl_context=ctx)
