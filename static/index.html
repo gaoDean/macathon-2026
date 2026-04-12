@@ -217,7 +217,7 @@
             padding: 14px 16px; cursor: pointer;
             min-height: 52px;
         }
-        .card-title { font-size: 15px; font-weight: 600; }
+        .card-title { font-size: 15px; font-weight: 600; margin: 0; }
         .card-toggle { font-size: 18px; color: var(--text-dim); transition: transform 0.2s; }
         .card-body { padding: 0 16px 16px; display: none; }
         .card.open .card-body { display: block; }
@@ -473,6 +473,23 @@
                 transition-duration: 0.01ms !important;
             }
         }
+        
+        /* ── iOS-specific: Prevent long-press popups that confuse VoiceOver ── */
+        button, .quick-btn, .shop-item, .tab-btn, .card-header {
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        
+        /* ── iOS: Smooth scrolling for tab panels ── */
+        .tab-panel {
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        /* ── iOS: Prevent zoom on input focus (16px min) ── */
+        input[type="text"], input[type="number"], textarea {
+            font-size: 16px !important;
+        }
     </style>
 </head>
 <body>
@@ -602,7 +619,7 @@
     <div class="card" style="overflow:visible">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;">
             <div>
-                <div class="card-title">🙌 Hands-free mode</div>
+                <h2 class="card-title">🙌 Hands-free mode</h2>
                 <div style="font-size:12px;color:var(--text-dim)">Auto-listens after each response</div>
             </div>
             <button class="toggle" id="handsfreeToggle" onclick="toggleHandsfree()"
@@ -617,7 +634,7 @@
     <!-- Shopping List -->
     <div class="card open">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Shopping list section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">🛒 Shopping List</div>
+            <h2 class="card-title">🛒 Shopping List</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body">
@@ -634,7 +651,7 @@
     <!-- Budget Tracker -->
     <div class="card open">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Budget tracker section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">🧾 Budget Tracker</div>
+            <h2 class="card-title">🧾 Budget Tracker</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body">
@@ -655,7 +672,7 @@
     <!-- Receipt Scanner -->
     <div class="card open">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Receipt scanner section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">🧾 Scan Receipt</div>
+            <h2 class="card-title">🧾 Scan Receipt</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body">
@@ -681,7 +698,7 @@
     <!-- History -->
     <div class="card">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="false" aria-label="Conversation history" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">💬 History</div>
+            <h2 class="card-title">💬 History</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body" id="historyList">
@@ -703,7 +720,7 @@
     <!-- Allergies -->
     <div class="card open">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Allergies section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">🚨 My Allergies</div>
+            <h2 class="card-title">🚨 My Allergies</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body">
@@ -721,7 +738,7 @@
     <!-- Dietary -->
     <div class="card open">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Dietary preferences section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">🍽️ Dietary Preferences</div>
+            <h2 class="card-title">🍽️ Dietary Preferences</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body">
@@ -743,7 +760,7 @@
     <!-- Budget Limit -->
     <div class="card open">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Budget limit section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">💰 Budget Limit</div>
+            <h2 class="card-title">💰 Budget Limit</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body">
@@ -761,7 +778,7 @@
     <!-- Notes -->
     <div class="card open">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Other preferences section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">📝 Other Preferences</div>
+            <h2 class="card-title">📝 Other Preferences</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body">
@@ -778,7 +795,7 @@
     <!-- Voice speed & contrast -->
     <div class="card open">
         <div class="card-header" onclick="toggleCard(this)" role="button" tabindex="0" aria-expanded="true" aria-label="Accessibility settings" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard(this)}">
-            <div class="card-title">⚙️ Accessibility</div>
+            <h2 class="card-title">⚙️ Accessibility</h2>
             <span class="card-toggle">▼</span>
         </div>
         <div class="card-body">
@@ -864,6 +881,78 @@ function getUserProfile() {
     return p;
 }
 
+// ═══ iOS AUDIO FEEDBACK (vibrate doesn't work on iOS Safari) ═══
+let audioCtx = null;
+function initAudio() {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+// Initialize on first touch (iOS autoplay policy)
+document.addEventListener('touchstart', initAudio, { once: true });
+document.addEventListener('click', initAudio, { once: true });
+
+function haptic(type = 'tap') {
+    // Try native vibration first (Android/etc), fall back to audio tone (iOS)
+    const patterns = {
+        tap: [30],
+        success: [50, 30, 50],
+        warning: [200, 100, 200, 100, 200],
+        error: [100, 50, 100, 50, 100],
+        focus: [30]
+    };
+    if (navigator.vibrate) {
+        navigator.vibrate(patterns[type] || [30]);
+    }
+    // Always play audio tone on iOS (vibrate silently fails)
+    if (!audioCtx) return;
+    try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        gain.gain.value = 0.08; // Quiet — through earphone
+        
+        if (type === 'tap') {
+            osc.frequency.value = 800;
+            osc.type = 'sine';
+            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+        } else if (type === 'success') {
+            osc.frequency.value = 523; // C5
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523, audioCtx.currentTime);
+            osc.frequency.setValueAtTime(659, audioCtx.currentTime + 0.1); // E5
+            osc.frequency.setValueAtTime(784, audioCtx.currentTime + 0.2); // G5
+            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.35);
+        } else if (type === 'warning') {
+            osc.frequency.value = 440;
+            osc.type = 'square';
+            gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.001, audioCtx.currentTime + 0.15);
+            gain.gain.setValueAtTime(0.06, audioCtx.currentTime + 0.25);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+        } else if (type === 'error') {
+            osc.frequency.value = 200;
+            osc.type = 'sawtooth';
+            gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'focus') {
+            osc.frequency.value = 1200;
+            osc.type = 'sine';
+            gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.03);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.03);
+        }
+    } catch(e) {}
+}
+
 // ═══ ACCESSIBILITY ═══
 function announce(text, alsoSpeak = true) {
     const el = document.getElementById("a11y");
@@ -934,7 +1023,7 @@ function checkLiveFocus() {
     // Only announce when state changes
     if (isFocused && lastFocusState !== true) {
         lastFocusState = true;
-        if (navigator.vibrate) navigator.vibrate(30);
+        haptic("focus");
         setStatus("✅ Camera focused — ready!", "captured");
     } else if (!isFocused && lastFocusState !== false) {
         lastFocusState = false;
@@ -982,7 +1071,7 @@ function capture() {
     const issues = checkImageQuality(c);
     if (issues.length > 0) {
         announce(issues.join(" ") + " Photo taken anyway, but results may be less accurate.", true);
-        if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+        haptic("error");
     }
     
     capturedImageData = c.toDataURL("image/jpeg", 0.92);
@@ -991,7 +1080,7 @@ function capture() {
     v.style.display = "none";
     document.getElementById("captureBtn").classList.add("captured");
     setStatus("📸 Photo taken!", "captured");
-    if (navigator.vibrate) navigator.vibrate([50, 30, 50]);
+    haptic("success");
     announce("Photo captured! Analyzing now...", true);
     // Focus the mic button so user can ask follow-up
     setTimeout(() => document.getElementById('micBtn').focus(), 300);
@@ -1026,7 +1115,7 @@ if (window.DeviceMotionEvent) {
         const a = e.accelerationIncludingGravity; if (!a) return;
         const mag = Math.sqrt(a.x**2 + a.y**2 + a.z**2);
         const now = Date.now();
-        if (mag > 25 && now - lastShake > 2000) { lastShake = now; if (!capturedImageData) { if (navigator.vibrate) navigator.vibrate(100); capture(); } }
+        if (mag > 25 && now - lastShake > 2000) { lastShake = now; if (!capturedImageData) { haptic("tap"); capture(); } }
     });
 }
 
@@ -1050,7 +1139,7 @@ async function askQuestion(question) {
     setStatus("🤔 Thinking...", "thinking");
     document.getElementById("loadingOverlay").classList.add("visible");
     announce("Analyzing your photo. Please wait.", false);
-    if (navigator.vibrate) navigator.vibrate(30);
+    haptic("tap");
     
     try {
         const resp = await fetch("/api/analyze", {
@@ -1075,7 +1164,7 @@ async function askQuestion(question) {
         rc.setAttribute('tabindex', '-1');
         setTimeout(() => rc.focus(), 400);
         checkAllergens(data.response);
-        if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
+        haptic("success");
         setStatus("🔊 Speaking...", "speaking");
         speak(data.response);
         conversationHistory.push({ q: question, a: data.response, time: new Date().toLocaleTimeString() });
@@ -1083,7 +1172,7 @@ async function askQuestion(question) {
     } catch (e) {
         setStatus("Connection error", "error");
         announce("Connection error. Check Wi-Fi."); 
-        if (navigator.vibrate) navigator.vibrate([100,50,100,50,100]);
+        haptic("error");
     } finally {
         document.getElementById("loadingOverlay").classList.remove("visible");
         isProcessing = false;
@@ -1102,7 +1191,7 @@ function checkAllergens(text) {
     if (found.length > 0) {
         document.getElementById("allergenText").textContent = `⚠️ Possible allergens: ${found.join(", ")}. Ask me to read ingredients.`;
         el.classList.add("visible");
-        if (navigator.vibrate) navigator.vibrate([200,100,200,100,200]);
+        haptic("warning");
         if ('speechSynthesis' in window) {
             const w = new SpeechSynthesisUtterance(`Allergen warning! ${found.join(" and ")} detected.`);
             w.rate = voiceSpeed; w.pitch = 1.2;
@@ -1204,7 +1293,7 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
 micBtn.onclick = () => {
     if (recognition) {
         micBtn.classList.add("listening"); setStatus("🎤 Listening...", "ready");
-        recognition.start(); if (navigator.vibrate) navigator.vibrate(30);
+        recognition.start(); haptic("tap");
     } else { announce("Voice not supported."); }
 };
 
@@ -1297,7 +1386,7 @@ function toggleDiet(el) {
     else { dietaryProfile = dietaryProfile.filter(x => x !== d); }
     localStorage.setItem("dietaryProfile", JSON.stringify(dietaryProfile));
     announce(`${d} ${isActive ? "selected" : "removed"}.`, false);
-    if (navigator.vibrate) navigator.vibrate(20);
+    haptic("tap");
 }
 function restoreDietTags() { document.querySelectorAll(".tag[data-diet]").forEach(el => { const active = dietaryProfile.includes(el.dataset.diet); if (active) el.classList.add("active"); el.setAttribute("aria-pressed", active); }); }
 
@@ -1409,7 +1498,7 @@ async function processReceipt(input) {
     if (!file) return;
     
     announce("Reading your receipt... This may take a moment.", true);
-    if (navigator.vibrate) navigator.vibrate(50);
+    haptic("tap");
     document.getElementById("loadingOverlay").classList.add("visible");
     document.getElementById("loadingText").textContent = "Reading receipt...";
     
@@ -1431,7 +1520,7 @@ async function processReceipt(input) {
             
             if (data.error) {
                 announce(data.error);
-                if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+                haptic("error");
                 return;
             }
             
@@ -1452,7 +1541,7 @@ async function processReceipt(input) {
             // Overcharge check
             if (data.total_mismatch) {
                 speech += `WARNING! The items add up to $${data.calculated_total.toFixed(2)} but the receipt says $${data.total.toFixed(2)}. Difference of $${Math.abs(data.mismatch_amount).toFixed(2)}. `;
-                if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+                haptic("warning");
             }
             
             // Shopping list check
@@ -1513,7 +1602,7 @@ async function processReceipt(input) {
             
         } catch (e) {
             announce("Failed to read receipt. Try again with a clearer photo.");
-            if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 100]);
+            haptic("error");
         } finally {
             document.getElementById("loadingOverlay").classList.remove("visible");
             input.value = ""; // Reset file input
@@ -1535,7 +1624,7 @@ async function scanBarcode() {
     }
     
     announce("Scanning barcode... Hold steady.", true);
-    if (navigator.vibrate) navigator.vibrate(50);
+    haptic("tap");
     document.getElementById("loadingOverlay").classList.add("visible");
     document.getElementById("loadingText").textContent = "Scanning barcode...";
     
@@ -1552,7 +1641,7 @@ async function scanBarcode() {
         
         if (data.error) {
             announce(data.error + (data.suggestion ? " " + data.suggestion : ""));
-            if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+            haptic("error");
             return;
         }
         
@@ -1566,7 +1655,7 @@ async function scanBarcode() {
             // Allergen warnings first
             if (p.user_warnings && p.user_warnings.length > 0) {
                 speech += `WARNING! Contains allergens you're sensitive to: ${p.user_warnings.join(", ")}. `;
-                if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+                haptic("warning");
             } else if (p.allergens && p.allergens.length > 0) {
                 speech += `Contains: ${p.allergens.join(", ")}. `;
             }
@@ -1612,7 +1701,7 @@ async function scanBarcode() {
         }
     } catch (e) {
         announce("Failed to scan barcode. Check your connection.");
-        if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 100]);
+        haptic("error");
     } finally {
         document.getElementById("loadingOverlay").classList.remove("visible");
     }
