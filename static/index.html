@@ -1865,12 +1865,18 @@ if (userNotes) document.getElementById("notesInput").value = userNotes;
 if (!localStorage.getItem("helpSeen")) { setTimeout(showHelp, 1500); }
 else { setTimeout(() => announce("ShelfSight ready. Point at a shelf, double-tap to capture. Say help for all voice commands.", true), 1000); }
 
-// ═══ ACCESSIBILITY: Tap response to stop speaking ═══
-document.getElementById("responseCard").addEventListener("click", (e) => {
-    if (e.target.tagName !== 'BUTTON' && 'speechSynthesis' in window && window.speechSynthesis.speaking) {
+// ═══ ACCESSIBILITY: Tap ANYWHERE to stop speaking ═══
+document.addEventListener("touchstart", () => {
+    if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
         window.speechSynthesis.cancel();
         setStatus("Speech stopped", "captured");
-        announce("Stopped.", false);
+        haptic("tap");
+    }
+}, { passive: true });
+document.addEventListener("click", () => {
+    if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        setStatus("Speech stopped", "captured");
     }
 });
 
