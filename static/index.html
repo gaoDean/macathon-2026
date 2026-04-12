@@ -1,36 +1,36 @@
 <!DOCTYPE html>
-<html lang="en">
+<html class="dark" lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="ShelfSight">
-    <meta name="description" content="AI grocery assistant for visually impaired shoppers">
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+    <meta name="apple-mobile-web-app-capable" content="yes"/>
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+    <meta name="apple-mobile-web-app-title" content="ShelfSight"/>
+    <meta name="description" content="AI grocery assistant for visually impaired shoppers"/>
     <title>ShelfSight — AI Grocery Assistant</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@100..900&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         
         :root {
-            --bg: #0a0a0f;
-            --surface: #16161f;
-            --surface2: #1e1e2e;
-            --accent: #6366f1;
-            --accent-glow: rgba(99, 102, 241, 0.3);
-            --success: #22c55e;
+            --bg: #131317;
+            --surface: #1b1b1f;
+            --surface2: #1f1f23;
+            --accent: #8083ff;
+            --accent-glow: rgba(128, 131, 255, 0.3);
+            --success: #4edea3;
             --warning: #f59e0b;
-            --danger: #ef4444;
-            --text: #f1f5f9;
-            --text-dim: #94a3b8;
-            --radius: 16px;
+            --danger: #ffb4ab;
+            --text: #e5e1e7;
+            --text-dim: #908fa0;
+            --radius: 12px;
             --safe-top: env(safe-area-inset-top, 20px);
             --safe-bottom: env(safe-area-inset-bottom, 20px);
         }
         
         body {
-            font-family: 'Inter', -apple-system, sans-serif;
+            font-family: 'Lexend', -apple-system, sans-serif;
             background: var(--bg);
             color: var(--text);
             min-height: 100dvh;
@@ -42,31 +42,34 @@
         .header {
             position: fixed; top: 0; left: 0; right: 0;
             padding: calc(var(--safe-top) + 8px) 16px 10px;
-            background: linear-gradient(180deg, rgba(10,10,15,0.97), transparent);
+            background: var(--bg);
             z-index: 100;
             display: flex; align-items: center; justify-content: space-between;
         }
         .logo { display: flex; align-items: center; gap: 10px; }
         .logo-icon {
-            width: 36px; height: 36px;
-            background: linear-gradient(135deg, var(--accent), #a855f7);
-            border-radius: 10px;
+            width: 48px; height: 48px;
             display: flex; align-items: center; justify-content: center;
-            font-size: 20px;
+            font-size: 24px; color: var(--accent); cursor: pointer;
         }
         .logo-text {
-            font-size: 18px; font-weight: 700;
-            background: linear-gradient(135deg, #e2e8f0, #94a3b8);
-            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-            background-clip: text;
+            font-size: 1.5rem; font-weight: 900;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: -0.02em;
+            margin: 0;
         }
         .header-btns { display: flex; gap: 8px; }
         .header-btn {
-            width: 40px; height: 40px; border-radius: 50%;
-            border: none; background: var(--surface2);
-            color: var(--text); font-size: 18px;
+            width: 48px; height: 48px;
+            border: none; background: transparent;
+            color: var(--accent); font-size: 24px;
             display: flex; align-items: center; justify-content: center;
-            cursor: pointer;
+            cursor: pointer; transition: background 0.2s;
+        }
+        .header-btn:hover { background: var(--accent); color: var(--bg); }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
         }
         
         /* ── Tab bar ── */
@@ -99,8 +102,9 @@
         .camera-container {
             position: relative; width: 100%;
             aspect-ratio: 3/4;
-            background: var(--surface);
-            border-radius: var(--radius); overflow: hidden;
+            background: #0e0e12;
+            border: 8px solid var(--accent);
+            overflow: hidden;
         }
         #cameraPreview, #capturedImage {
             width: 100%; height: 100%; object-fit: cover;
@@ -111,18 +115,18 @@
             display: flex; align-items: center; justify-content: center;
             pointer-events: none;
         }
-        .scan-corners { width: 80%; height: 80%; position: relative; }
+        .scan-corners { width: 85%; height: 85%; position: relative; }
         .scan-corners::before, .scan-corners::after,
         .scan-corners span::before, .scan-corners span::after {
             content: ''; position: absolute;
-            width: 28px; height: 28px;
-            border-color: rgba(99,102,241,0.5);
+            width: 24px; height: 24px;
+            border-color: rgba(255,255,255,0.3);
             border-style: solid;
         }
-        .scan-corners::before { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
-        .scan-corners::after { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
-        .scan-corners span::before { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
-        .scan-corners span::after { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+        .scan-corners::before { top: 0; left: 0; border-width: 2px 0 0 2px; }
+        .scan-corners::after { top: 0; right: 0; border-width: 2px 2px 0 0; }
+        .scan-corners span::before { bottom: 0; left: 0; border-width: 0 0 2px 2px; }
+        .scan-corners span::after { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
         .tap-zone { position: absolute; inset: 0; z-index: 10; }
         
         .status-pill {
@@ -151,49 +155,52 @@
             gap: 16px; padding: 16px 0;
         }
         .capture-btn {
-            width: 88px; height: 88px;
-            border-radius: 50%; border: 5px solid var(--text);
-            background: transparent; position: relative;
-            cursor: pointer; transition: all 0.2s;
+            width: 100%; height: 80px;
+            border: none;
+            background: var(--accent); color: var(--bg);
+            font-family: 'Lexend', sans-serif;
+            font-size: 1.25rem; font-weight: 900;
+            text-transform: uppercase; letter-spacing: 0.15em;
+            cursor: pointer; transition: all 0.1s;
         }
-        .capture-btn::after {
-            content: ''; position: absolute;
-            inset: 5px; border-radius: 50%;
-            background: white; transition: all 0.15s;
-        }
-        .capture-btn:active::after { transform: scale(0.85); background: var(--accent); }
-        .capture-btn.captured { border-color: var(--accent); }
-        .capture-btn.captured::after { background: var(--accent); inset: 8px; border-radius: 14px; }
+        .capture-btn::after { content: 'CAPTURE'; }
+        .capture-btn:active { transform: scale(0.97); }
+        .capture-btn.captured { background: var(--success); }
+        .capture-btn.captured::after { content: 'ASK A QUESTION'; }
         
         .action-btn {
-            width: 56px; height: 56px; border-radius: 50%;
+            width: 56px; height: 56px;
             border: none; background: var(--surface2);
             color: var(--text); font-size: 22px;
             display: flex; align-items: center; justify-content: center;
-            cursor: pointer;
+            cursor: pointer; transition: background 0.2s;
         }
+        .action-btn:hover { background: var(--accent); color: var(--bg); }
         
         /* ── Voice button (hero) ── */
         .mic-hero {
             display: flex; flex-direction: column; align-items: center;
-            gap: 10px; padding: 8px 0 16px;
+            gap: 10px; padding: 16px 0;
         }
         .mic-btn {
-            width: 88px; height: 88px;
-            border-radius: 50%; border: none;
-            background: linear-gradient(135deg, var(--accent), #7c3aed);
-            color: white; font-size: 40px;
+            width: 80px; height: 80px;
+            border: none;
+            background: var(--surface2);
+            color: var(--accent); font-size: 36px;
             cursor: pointer; transition: all 0.2s;
-            box-shadow: 0 6px 30px var(--accent-glow);
             display: flex; align-items: center; justify-content: center;
         }
+        .mic-btn:hover { background: var(--accent); color: var(--bg); }
         .mic-btn:active { transform: scale(0.92); }
-        .mic-btn.listening { animation: mic-pulse 1s infinite; }
-        @keyframes mic-pulse {
-            0%,100% { box-shadow: 0 4px 20px var(--accent-glow); }
-            50% { box-shadow: 0 4px 50px rgba(99,102,241,0.7); }
+        .mic-btn.listening { 
+            background: var(--accent); color: var(--bg);
+            animation: mic-pulse 1s infinite; 
         }
-        .mic-label { font-size: 14px; color: var(--text-dim); font-weight: 500; text-align: center; }
+        @keyframes mic-pulse {
+            0%,100% { box-shadow: 0 0 0 0 var(--accent-glow); }
+            50% { box-shadow: 0 0 0 16px rgba(128,131,255,0); }
+        }
+        .mic-label { font-size: 14px; color: var(--text-dim); font-weight: 500; text-align: center; text-transform: uppercase; letter-spacing: 0.1em; }
         
         /* ── Quick actions grid ── */
         .quick-grid {
@@ -510,11 +517,11 @@
 <!-- Header -->
 <header class="header" role="banner">
     <div class="logo">
-        <div class="logo-icon" aria-hidden="true">🦯</div>
+        <div class="logo-icon" aria-hidden="true"><span class="material-symbols-outlined">menu</span></div>
         <h1 class="logo-text">ShelfSight</h1>
     </div>
     <div class="header-btns">
-        <button class="header-btn" onclick="showHelp()" aria-label="Help and tutorial">❓</button>
+        <button class="header-btn" onclick="showHelp()" aria-label="Help and tutorial"><span class="material-symbols-outlined">help</span></button>
     </div>
 </header>
 
@@ -544,14 +551,14 @@
     
     <!-- Capture + flip buttons -->
     <div class="action-row">
-        <button class="action-btn" id="resetBtn" aria-label="Take new picture">🔄</button>
+        <button class="action-btn" id="resetBtn" aria-label="Take new picture"><span class="material-symbols-outlined">refresh</span></button>
         <button class="capture-btn" id="captureBtn" aria-label="Take picture"></button>
-        <button class="action-btn" id="flipBtn" aria-label="Switch between front and back camera. Currently using back camera.">🔃</button>
+        <button class="action-btn" id="flipBtn" aria-label="Switch between front and back camera. Currently using back camera."><span class="material-symbols-outlined">sync_alt</span></button>
     </div>
     
     <!-- Big mic button -->
     <div class="mic-hero">
-        <button class="mic-btn" id="micBtn" aria-label="Tap to ask a question by voice">🎤</button>
+        <button class="mic-btn" id="micBtn" aria-label="Tap to ask a question by voice"><span class="material-symbols-outlined" style="font-size:36px;font-variation-settings:'FILL' 1;">mic</span></button>
         <div class="mic-label">Tap to ask by voice</div>
     </div>
     
