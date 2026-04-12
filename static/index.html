@@ -558,6 +558,9 @@
         <button class="quick-btn" onclick="askQuestion('Compare the two main products here. Which is cheaper? Which is better value per 100g? Which is healthier?')" aria-label="Compare products">
             <span class="qe">🔄</span>Compare
         </button>
+        <button class="quick-btn" onclick="askQuestion('Read the expiry date, best-before date, or use-by date on this product. Tell me if it is still within date.')" aria-label="Read expiry date on product">
+            <span class="qe">📅</span>Expiry date?
+        </button>
     </div>
     
     <!-- Scan Barcode button -->
@@ -847,6 +850,7 @@ let voiceSpeed = parseFloat(localStorage.getItem("voiceSpeed") || "1.0");
 let handsfreeMode = localStorage.getItem("handsfree") === "true";
 let highContrast = localStorage.getItem("highContrast") === "true";
 let conversationHistory = [];
+let lastSpokenText = "";
 const sessionId = "session_" + Date.now();
 let isProcessing = false;
 
@@ -893,9 +897,55 @@ function toggleCard(header) {
 }
 
 // ═══ CAMERA ═══
+let focusCheckInterval = null;
+let lastFocusState = null;
+
+function checkLiveFocus() {
+    const v = document.getElementById("cameraPreview");
+    if (!v.videoWidth || !v.srcObject || capturedImageData) {
+        if (focusCheckInterval) { clearInterval(focusCheckInterval); focusCheckInterval = null; }
+        return;
+    }
+    const c = document.createElement("canvas");
+    const size = 200; // Small sample for speed
+    c.width = size; c.height = size;
+    c.getContext("2d").drawImage(v, 0, 0, size, size);
+    const ctx = c.getContext("2d");
+    const data = ctx.getImageData(0, 0, size, size).data;
+    
+    // Compute Laplacian variance for sharpness
+    const grey = new Float32Array(size * size);
+    for (let i = 0; i < size * size; i++) {
+        const j = i * 4;
+        grey[i] = (data[j] + data[j+1] + data[j+2]) / 3;
+    }
+    let lapSum = 0, lapCount = 0;
+    for (let y = 1; y < size-1; y++) {
+        for (let x = 1; x < size-1; x++) {
+            const idx = y * size + x;
+            const lap = grey[idx]*4 - grey[idx-1] - grey[idx+1] - grey[idx-size] - grey[idx+size];
+            lapSum += lap * lap;
+            lapCount++;
+        }
+    }
+    const sharpness = lapCount > 0 ? lapSum / lapCount : 0;
+    const isFocused = sharpness > 80;
+    
+    // Only announce when state changes
+    if (isFocused && lastFocusState !== true) {
+        lastFocusState = true;
+        if (navigator.vibrate) navigator.vibrate(30);
+        setStatus("✅ Camera focused — ready!", "captured");
+    } else if (!isFocused && lastFocusState !== false) {
+        lastFocusState = false;
+        setStatus("📷 Adjusting focus...", "ready");
+    }
+}
+
 async function startCamera() {
     try {
         if (stream) stream.getTracks().forEach(t => t.stop());
+        if (focusCheckInterval) { clearInterval(focusCheckInterval); focusCheckInterval = null; }
         stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false
         });
@@ -904,7 +954,13 @@ async function startCamera() {
         document.getElementById("capturedImage").style.display = "none";
         document.getElementById("captureBtn").classList.remove("captured");
         capturedImageData = null;
+        lastFocusState = null;
         setStatus("Point at a shelf", "ready");
+        
+        // Start live focus monitoring after camera settles
+        setTimeout(() => {
+            focusCheckInterval = setInterval(checkLiveFocus, 2000);
+        }, 1500);
     } catch (e) {
         setStatus("Camera denied", "error");
         announce("Camera access denied. Allow camera in settings.");
@@ -914,13 +970,20 @@ async function startCamera() {
 function capture() {
     const v = document.getElementById("cameraPreview");
     if (!v.videoWidth) return;
+    
+    // Stop focus monitoring
+    if (focusCheckInterval) { clearInterval(focusCheckInterval); focusCheckInterval = null; }
+    
     const c = document.createElement("canvas");
     c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext("2d").drawImage(v, 0, 0);
     
-    // Quality check
+    // Quality check — warn if too dark, too bright, or blurry
     const issues = checkImageQuality(c);
-    if (issues.length > 0) announce(issues.join(" "), true);
+    if (issues.length > 0) {
+        announce(issues.join(" ") + " Photo taken anyway, but results may be less accurate.", true);
+        if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+    }
     
     capturedImageData = c.toDataURL("image/jpeg", 0.92);
     const img = document.getElementById("capturedImage");
@@ -1067,12 +1130,23 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         // Voice commands
         if (lower.includes("scan barcode") || lower.includes("scan the barcode") || lower.includes("read barcode")) { scanBarcode(); return; }
         if (lower.includes("scan receipt") || lower.includes("scan my receipt") || lower.includes("read receipt")) { switchTab('list'); document.getElementById('receiptInput').click(); return; }
+        if (lower.includes("repeat") || lower.includes("say that again") || lower.includes("say it again") || lower.includes("one more time") || lower.includes("again please")) {
+            if (lastSpokenText) { speak(lastSpokenText); } else { announce("Nothing to repeat yet."); }
+            return;
+        }
+        if (lower.includes("expiry") || lower.includes("expire") || lower.includes("best before") || lower.includes("use by") || lower.includes("expiration")) {
+            if (capturedImageData) { askQuestion("Read the expiry date, best-before date, or use-by date on this product. Tell me if it is still within date."); }
+            else { announce("Take a photo of the product first, then I can read the expiry date."); }
+            return;
+        }
         if (lower.includes("help") || lower.includes("what can i say") || lower.includes("commands")) {
             announce("Here are voice commands you can use. " +
                 "Take a picture, or capture. " +
                 "Find milk, or where is the yoghurt. " +
                 "What's on special. Which is best value. " +
                 "Scan barcode. Scan receipt. " +
+                "Expiry date, or when does this expire. " +
+                "Repeat, or say that again. " +
                 "Add milk to list. Add 4.50 to budget. " +
                 "What's my total. " +
                 "New picture or retake. " +
@@ -1142,6 +1216,7 @@ document.getElementById("textInput").addEventListener("keydown", e => {
 function speak(text) {
     if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
+        lastSpokenText = text;
         const u = new SpeechSynthesisUtterance(text);
         u.rate = voiceSpeed; u.pitch = 1.0;
         u.onend = () => {
@@ -1283,6 +1358,25 @@ function checkImageQuality(canvas) {
     const avg = bright/n, issues = [];
     if (avg < 40) issues.push("Too dark. Move to brighter area.");
     if (avg > 230) issues.push("Too bright. Move from direct light.");
+    
+    // Blur detection using Laplacian-like variance (edge contrast)
+    const w = canvas.width, h = canvas.height;
+    const grey = new Float32Array(n);
+    for (let i=0;i<n;i++) { const j=i*step*4; grey[i] = (data[j]+data[j+1]+data[j+2])/3; }
+    let lapSum = 0, lapCount = 0;
+    const gw = Math.floor(Math.sqrt(n));
+    for (let i=1;i<gw-1;i++) {
+        for (let j=1;j<gw-1;j++) {
+            const idx = i*gw+j;
+            if (idx >= n || idx-gw < 0 || idx+gw >= n) continue;
+            const lap = grey[idx]*4 - grey[idx-1] - grey[idx+1] - grey[idx-gw] - grey[idx+gw];
+            lapSum += lap*lap;
+            lapCount++;
+        }
+    }
+    const sharpness = lapCount > 0 ? lapSum/lapCount : 999;
+    if (sharpness < 50) issues.push("Image looks blurry. Hold steady and try again.");
+    
     return issues;
 }
 
