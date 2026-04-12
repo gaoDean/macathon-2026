@@ -160,9 +160,20 @@ class QwenVLMManager: ObservableObject {
         }
     }
 
+    func unloadModel() {
+        modelContainer = nil
+        isModelLoaded = false
+        MLX.GPU.clearCache()
+        print("🧹 [VLM] Model unloaded")
+    }
+
     /// Extract price text from a UIImage using the VLM with grammar-constrained decoding.
     /// Only digits and "." can be output by the model.
     func extractText(from image: UIImage) async -> String {
+        if modelContainer == nil {
+            await loadModel()
+        }
+
         guard let container = modelContainer else {
             return "[Error: Model not loaded]"
         }

@@ -13,7 +13,12 @@ import UIKit
 class CameraManager: NSObject, ObservableObject {
     let session = AVCaptureSession()
     private let photoOutput = AVCapturePhotoOutput()
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private let videoQueue = DispatchQueue(label: "camera.video.queue", qos: .userInitiated)
     private var photoContinuation: CheckedContinuation<UIImage?, Never>?
+
+    /// Called for each live camera frame.
+    var onFrame: ((CVPixelBuffer) -> Void)?
 
     @Published var isSessionRunning = false
 
@@ -41,6 +46,21 @@ class CameraManager: NSObject, ObservableObject {
         // Photo output
         if session.canAddOutput(photoOutput) {
             session.addOutput(photoOutput)
+        }
+
+        // Video output (for realtime YOLO processing)
+        videoOutput.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+        ]
+        videoOutput.alwaysDiscardsLateVideoFrames = true
+        videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
+
+        if session.canAddOutput(videoOutput) {
+            session.addOutput(videoOutput)
+        }
+
+        if let connection = videoOutput.connection(with: .video), connection.isVideoOrientationSupported {
+            connection.videoOrientation = .portrait
         }
 
         session.commitConfiguration()
@@ -96,7 +116,7 @@ class CameraManager: NSObject, ObservableObject {
 
 // MARK: - AVCapturePhotoCaptureDelegate
 
-extension CameraManager: AVCapturePhotoCaptureDelegate {
+extension CameraManager: AVCapturePhotoCaptureDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
     nonisolated func photoOutput(
         _ output: AVCapturePhotoOutput,
         didFinishProcessingPhoto photo: AVCapturePhoto,
@@ -121,6 +141,19 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
             // Compress to 680x680 immediately to avoid holding full-res image in memory
             let compressed = CameraManager.compressForVLM(fullImage)
             photoContinuation?.resume(returning: compressed)
+        }
+    }
+
+    nonisolated func captureOutput(
+        _ output: AVCaptureOutput,
+        didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection
+    ) {
+        guard output === videoOutput,
+              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+
+        Task { @MainActor in
+            self.onFrame?(pixelBuffer)
         }
     }
 }

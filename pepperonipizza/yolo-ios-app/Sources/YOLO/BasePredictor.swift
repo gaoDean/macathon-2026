@@ -192,18 +192,26 @@ public class BasePredictor: Predictor, @unchecked Sendable {
           mlModel = try MLModel(contentsOf: compiledUrl, configuration: config)
         }
 
-        guard
-          let userDefined = mlModel.modelDescription
-            .metadata[MLModelMetadataKey.creatorDefinedKey] as? [String: String]
-        else {
-          throw PredictorError.modelFileNotFound
+        // Metadata can be [String: String] or [String: Any] depending on exporter/toolchain.
+        let creatorDefinedAny =
+          (mlModel.modelDescription.metadata[MLModelMetadataKey.creatorDefinedKey] as? [String: Any]) ?? [:]
+        var userDefined = [String: String]()
+        userDefined.reserveCapacity(creatorDefinedAny.count)
+        for (k, v) in creatorDefinedAny {
+          if let s = v as? String {
+            userDefined[k] = s
+          } else {
+            userDefined[k] = String(describing: v)
+          }
         }
 
-        // (2) Extract class labels
-        if let labelsData = userDefined["classes"] {
+        // (2) Extract class labels if present.
+        if let labelsData = userDefined["classes"], !labelsData.isEmpty {
           predictor.labels = labelsData.components(separatedBy: ",")
-        } else if let labelsData = userDefined["names"] {
-          // Parse JSON/dictionary-ish format
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        } else if let labelsData = userDefined["names"], !labelsData.isEmpty {
+          // Parse JSON/dictionary-ish format e.g. {0:'person',1:'bottle'}
           let cleanedInput =
             labelsData
             .replacingOccurrences(of: "{", with: "")
@@ -215,28 +223,22 @@ public class BasePredictor: Predictor, @unchecked Sendable {
             if components.count >= 2 {
               let extractedString = components[1].trimmingCharacters(in: .whitespaces)
               let cleanedString = extractedString.replacingOccurrences(of: "'", with: "")
-              predictor.labels.append(cleanedString)
+              if !cleanedString.isEmpty {
+                predictor.labels.append(cleanedString)
+              }
             }
           }
-        } else {
-          throw NSError(
-            domain: "BasePredictor", code: -1,
-            userInfo: [
-              NSLocalizedDescriptionKey: "Invalid metadata format"
-            ])
+        }
+
+        // Fallback for exported models without metadata (prevents hard failure).
+        if predictor.labels.isEmpty {
+          predictor.labels = (0..<512).map { "class_\($0)" }
+          print("⚠️ [YOLO] Missing class metadata; using fallback labels (512).")
         }
 
         // Detect NMS-free models (YOLO26 support)
         if let nmsValue = userDefined["nms"] {
           predictor.requiresNMS = (nmsValue.lowercased() != "false")
-          // print("[DEBUG-BasePredictor] nms metadata value: '\(nmsValue)', requiresNMS=\(predictor.requiresNMS)")
-        } else {
-          // print("[DEBUG-BasePredictor] No 'nms' key in metadata, defaulting requiresNMS=true")
-        }
-        // print("[DEBUG-BasePredictor] All metadata keys: \(userDefined.keys.sorted())")
-        for (_, v) in userDefined {
-          let _ = v.count > 100 ? String(v.prefix(100)) + "..." : v
-          // print("[DEBUG-BasePredictor]   \(k) = \(preview)")
         }
 
         // (3) Store model input size

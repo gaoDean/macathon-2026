@@ -1,31 +1,30 @@
-//
-//  ContentView.swift
-//  pepperonipizza
-//
-//  Camera + Shutter + VLM OCR Text Extraction
-//
-
 import SwiftUI
-// YOLOE integration commented out — preserved for future use
-// import YOLO
-// import Vision
 
 struct ContentView: View {
     @StateObject private var cameraManager = CameraManager()
+    @StateObject private var yoloManager = YOLOEManager()
     @StateObject private var vlmManager = QwenVLMManager()
     @StateObject private var memoryMonitor = MemoryMonitor()
 
     @State private var showResults = false
-    @State private var capturedImage: UIImage?
-    @State private var isCapturing = false
+    @State private var llmInputPreviewImage: UIImage?
+    @State private var segmentationOverlayImage: UIImage?
+    @State private var isPipelineBusy = false
 
     var body: some View {
         ZStack {
-            // Camera preview (full screen)
             CameraPreviewView(session: cameraManager.session)
                 .ignoresSafeArea()
 
-            // Dark overlay when showing results
+            if let overlay = segmentationOverlayImage {
+                Image(uiImage: overlay)
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .opacity(0.45)
+                    .allowsHitTesting(false)
+            }
+
             if showResults {
                 Color.black.opacity(0.6)
                     .ignoresSafeArea()
@@ -33,21 +32,16 @@ struct ContentView: View {
             }
 
             VStack {
-                // Top bar
-                HStack {
-                    // Model status indicator
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(vlmManager.isModelLoaded ? Color.green : Color.orange)
-                            .frame(width: 8, height: 8)
-                        Text(vlmManager.isModelLoaded ? "VLM Ready" : "Loading VLM...")
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            .foregroundColor(.white)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.black.opacity(0.5))
-                    .cornerRadius(20)
+                HStack(spacing: 10) {
+                    statusPill(
+                        dot: yoloManager.isModelLoaded ? .green : .orange,
+                        text: yoloManager.isModelLoaded ? "YOLOE Ready" : "Loading YOLOE..."
+                    )
+
+                    statusPill(
+                        dot: vlmManager.isModelLoaded ? .green : .gray,
+                        text: vlmManager.isModelLoaded ? "LLM Loaded" : "LLM Lazy"
+                    )
 
                     Spacer()
                 }
@@ -56,35 +50,21 @@ struct ContentView: View {
 
                 Spacer()
 
-                // Results panel (slides up from bottom)
                 if showResults {
                     ResultsPanel(
                         text: vlmManager.streamingText.isEmpty ? vlmManager.extractedText : vlmManager.streamingText,
-                        isProcessing: vlmManager.isProcessing,
-                        capturedImage: capturedImage,
+                        isProcessing: vlmManager.isProcessing || isPipelineBusy,
+                        capturedImage: llmInputPreviewImage,
                         onDismiss: {
                             withAnimation(.spring(response: 0.3)) {
                                 showResults = false
-                                capturedImage = nil
+                                llmInputPreviewImage = nil
                                 vlmManager.streamingText = ""
                                 vlmManager.extractedText = ""
                             }
                         }
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-
-                // Shutter button
-                if !showResults {
-                    ShutterButton(
-                        isCapturing: isCapturing,
-                        isModelReady: vlmManager.isModelLoaded
-                    ) {
-                        Task {
-                            await captureAndProcess()
-                        }
-                    }
-                    .padding(.bottom, 40)
                 }
             }
         }
@@ -94,40 +74,70 @@ struct ContentView: View {
                 .padding(.trailing, 16)
         }
         .onAppear {
+            cameraManager.onFrame = { pixelBuffer in
+                Task { await handleFrame(pixelBuffer) }
+            }
             cameraManager.startSession()
             Task {
-                await vlmManager.loadModel()
+                await yoloManager.loadModel()
             }
         }
         .onDisappear {
+            cameraManager.onFrame = nil
             cameraManager.stopSession()
+            yoloManager.unloadModel()
+            vlmManager.unloadModel()
         }
     }
 
-    private func captureAndProcess() async {
-        guard !isCapturing, vlmManager.isModelLoaded else { return }
+    @ViewBuilder
+    private func statusPill(dot: Color, text: String) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(dot).frame(width: 8, height: 8)
+            Text(text)
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundColor(.white)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.black.opacity(0.5))
+        .cornerRadius(20)
+    }
 
-        isCapturing = true
-        defer { isCapturing = false }
+    private func handleFrame(_ pixelBuffer: CVPixelBuffer) async {
+        guard !isPipelineBusy else { return }
+        guard let analysis = await yoloManager.analyzeFrame(in: pixelBuffer, minAreaRatio: 0.30) else { return }
 
-        // Capture and compress photo
-        guard let photo = await cameraManager.capturePhoto() else {
-            print("❌ [Pipeline] Failed to capture photo")
+        segmentationOverlayImage = analysis.overlayImage
+
+        guard let hit = analysis.hit else { return }
+
+        print("🎯 [YOLOE] Triggered \(hit.label) conf=\(hit.confidence) area=\(String(format: "%.2f", hit.areaRatio * 100))%")
+
+        guard let cropped = YOLOEManager.cropNormalizedRect(from: pixelBuffer, normalizedBox: hit.normalizedBox) else {
+            print("❌ [Pipeline] Failed to crop segment")
             return
         }
 
-        capturedImage = photo
+        let imageForLLM = CameraManager.compressForVLM(cropped) ?? cropped
+        llmInputPreviewImage = imageForLLM
 
-        withAnimation(.spring(response: 0.3)) {
-            showResults = true
-        }
-
-        // Run VLM text extraction
-        let _ = await vlmManager.extractText(from: photo)
+        // LLM handoff temporarily disabled for segmentation QA.
+        // withAnimation(.spring(response: 0.3)) {
+        //     showResults = true
+        // }
+        //
+        // yoloManager.unloadModel()
+        // defer {
+        //     Task { @MainActor in
+        //         await yoloManager.loadModel()
+        //     }
+        // }
+        //
+        // let _ = await vlmManager.extractText(from: imageForLLM)
+        // vlmManager.unloadModel()
     }
 }
-
-// MARK: - Memory Monitor View
 
 struct MemoryMonitorView: View {
     @ObservedObject var monitor: MemoryMonitor
@@ -145,39 +155,6 @@ struct MemoryMonitorView: View {
     }
 }
 
-// MARK: - Shutter Button
-
-struct ShutterButton: View {
-    let isCapturing: Bool
-    let isModelReady: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                // Outer ring
-                Circle()
-                    .stroke(Color.white, lineWidth: 4)
-                    .frame(width: 76, height: 76)
-
-                // Inner fill
-                Circle()
-                    .fill(isCapturing ? Color.gray : Color.white)
-                    .frame(width: 64, height: 64)
-
-                if isCapturing {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .black))
-                }
-            }
-        }
-        .disabled(isCapturing || !isModelReady)
-        .opacity(isModelReady ? 1.0 : 0.4)
-    }
-}
-
-// MARK: - Results Panel
-
 struct ResultsPanel: View {
     let text: String
     let isProcessing: Bool
@@ -186,13 +163,11 @@ struct ResultsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Drag handle
             RoundedRectangle(cornerRadius: 3)
                 .fill(Color.white.opacity(0.4))
                 .frame(width: 40, height: 5)
                 .padding(.top, 10)
 
-            // Header
             HStack {
                 if isProcessing {
                     ProgressView()
@@ -221,7 +196,6 @@ struct ResultsPanel: View {
             .padding(.top, 12)
             .padding(.bottom, 8)
 
-            // Thumbnail of captured image
             if let image = capturedImage {
                 Image(uiImage: image)
                     .resizable()
@@ -232,7 +206,6 @@ struct ResultsPanel: View {
                     .padding(.bottom, 8)
             }
 
-            // Text content
             ScrollView {
                 Text(text.isEmpty ? (isProcessing ? "Processing..." : "No text extracted") : text)
                     .font(.system(size: 14, design: .monospaced))
@@ -252,160 +225,3 @@ struct ResultsPanel: View {
         .padding(.bottom, 8)
     }
 }
-
-// MARK: - Preserved YOLOE Views (commented out, not deleted)
-
-/*
-// ────────────────────────────────────────────────────────────────
-// YOLOE Prompt Screen — preserved for future re-integration
-// ────────────────────────────────────────────────────────────────
-
-struct PromptView: View {
-    @Binding var searchText: String
-    var onGo: () -> Void
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-
-            VStack(spacing: 32) {
-                Spacer()
-
-                Text("🔍")
-                    .font(.system(size: 64))
-
-                Text("Target Finder")
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(.white)
-
-                TextField("What do you want to find?", text: $searchText)
-                    .textFieldStyle(.plain)
-                    .submitLabel(.go)
-                    .onSubmit {
-                        if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                            onGo()
-                        }
-                    }
-                    .font(.system(size: 20))
-                    .padding()
-                    .background(Color.white.opacity(0.15))
-                    .cornerRadius(12)
-                    .foregroundColor(.white)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .padding(.horizontal, 32)
-
-                Button(action: onGo) {
-                    Text("Start Scanning")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.black)
-                        .padding(.horizontal, 48)
-                        .padding(.vertical, 14)
-                        .background(Color.white)
-                        .cornerRadius(12)
-                }
-                .disabled(searchText.trimmingCharacters(in: .whitespaces).isEmpty)
-                .opacity(searchText.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1.0)
-
-                Spacer()
-                Spacer()
-            }
-        }
-    }
-}
-
-// ────────────────────────────────────────────────────────────────
-// YOLOE Detection Screen — preserved for future re-integration
-// ────────────────────────────────────────────────────────────────
-
-struct DetectionView: View {
-    let searchText: String
-    @ObservedObject var pipelineManager: PipelineManager
-    var onBack: () -> Void
-
-    var body: some View {
-        ZStack {
-            // YOLOCamera was here — requires `import YOLO`
-            // YOLOCamera(
-            //     searchText: searchText,
-            //     controller: pipelineManager.cameraController,
-            //     onResult: { result in
-            //         pipelineManager.updateTarget(with: result)
-            //     }
-            // )
-            // .ignoresSafeArea()
-
-            // HUD Overlays
-            VStack {
-                HStack {
-                    Button(action: {
-                        pipelineManager.stopScanning()
-                        onBack()
-                    }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.left")
-                            Text("Stop")
-                        }
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Color.black.opacity(0.5))
-                        .cornerRadius(20)
-                    }
-                    Spacer()
-
-                    Text(searchText.uppercased())
-                        .font(.system(size: 14, weight: .black, design: .monospaced))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.blue)
-                        .cornerRadius(6)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-
-                Spacer()
-
-                // Centering HUD (Crosshair)
-                ZStack {
-                    Circle()
-                        .stroke(Color.white.opacity(0.3), lineWidth: 1)
-                        .frame(width: 40, height: 40)
-
-                    Rectangle()
-                        .fill(Color.white.opacity(0.5))
-                        .frame(width: 1, height: 20)
-
-                    Rectangle()
-                        .fill(Color.white.opacity(0.5))
-                        .frame(width: 20, height: 1)
-                }
-
-                Spacer()
-
-                // Proximity Indicator
-                if let detection = pipelineManager.filteredDetection {
-                    VStack(spacing: 8) {
-                        Text("TARGET FOUND")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.green)
-                            .shadow(radius: 2)
-
-                        ProgressView(value: detection.confidence)
-                            .progressViewStyle(LinearProgressViewStyle(tint: .green))
-                            .frame(width: 120)
-                            .background(Color.black.opacity(0.3))
-                            .cornerRadius(2)
-                    }
-                    .padding(.bottom, 60)
-                }
-            }
-        }
-        .onAppear {
-            pipelineManager.startScanning(for: searchText)
-        }
-    }
-}
-*/
