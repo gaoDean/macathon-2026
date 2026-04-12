@@ -1,6 +1,6 @@
 //
 //  CameraPreviewView.swift
-//  pepperonipizza
+//  itemfinder
 //
 //  SwiftUI wrapper for AVCaptureVideoPreviewLayer.
 //  Lightweight — no per-frame ML processing, just displays live camera feed.

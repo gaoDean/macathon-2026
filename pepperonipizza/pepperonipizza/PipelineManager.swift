@@ -1,8 +1,5 @@
 import Foundation
 import SwiftUI
-// YOLOE integration commented out — preserved for future use
-// import Vision
-// import YOLO
 
 struct FilteredDetection {
     var box: CGRect
@@ -10,59 +7,43 @@ struct FilteredDetection {
 }
 
 @MainActor
-class PipelineManager: ObservableObject {
-    // YOLOE camera controller commented out — preserved for future use
-    // @Published var cameraController = YOLOCameraController()
-    @Published var isPaused = false
+final class PipelineManager: ObservableObject {
     @Published var targetLabel: String = ""
     @Published var filteredDetection: FilteredDetection?
+    @Published var guidanceScore: Float = 0
+    @Published var directionText: String = "Say an object to begin"
 
-    private var hapticManager = HapticManager()
-    private let alpha: CGFloat = 0.2
+    private let hapticManager = HapticManager()
+    private let alpha: CGFloat = 0.25
     private let decayFactor: Float = 0.9
 
-    init() {
-    }
-
-    func resumeCamera() {
-        // cameraController.resumeInference()
-        isPaused = false
-    }
-
     func startScanning(for label: String) {
-        print("🎯 [Scanning] Starting for label: '\(label)'")
-        self.targetLabel = label.lowercased().trimmingCharacters(in: .whitespaces)
-        self.isPaused = false
+        targetLabel = label.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        filteredDetection = nil
+        guidanceScore = 0
+        directionText = "Searching for \(targetLabel)"
         hapticManager.startContinuousHaptic()
     }
 
     func stopScanning() {
-        print("🛑 [Scanning] Stopping.")
         hapticManager.stop()
         filteredDetection = nil
+        guidanceScore = 0
+        directionText = "Say an object to begin"
         targetLabel = ""
     }
 
-    // YOLOE result processing commented out — preserved for future use
-    /*
-    func updateTarget(with result: YOLOResult) {
-        guard !targetLabel.isEmpty else { return }
-        // print("🔍 [Scanning] Processing result with \(result.boxes.count) boxes...")
-
-        // Filter for targetLabel
-        let matches = result.boxes.filter { $0.cls.lowercased().contains(targetLabel) || targetLabel.contains($0.cls.lowercased()) }
-
-        if let bestMatch = matches.max(by: { $0.conf < $1.conf }) {
-            // Apply EMA
-            let newBox = bestMatch.xywhn
-            let newConf = bestMatch.conf
+    func update(with hit: YOLOESegmentHit?) {
+        if let hit {
+            let newBox = hit.normalizedBox
+            let newConf = hit.confidence
 
             if let current = filteredDetection {
                 let smoothedBox = CGRect(
                     x: current.box.origin.x * (1 - alpha) + newBox.origin.x * alpha,
                     y: current.box.origin.y * (1 - alpha) + newBox.origin.y * alpha,
-                    width: current.box.size.width * (1 - alpha) + newBox.size.width * alpha,
-                    height: current.box.size.height * (1 - alpha) + newBox.size.height * alpha
+                    width: current.box.width * (1 - alpha) + newBox.width * alpha,
+                    height: current.box.height * (1 - alpha) + newBox.height * alpha
                 )
                 let smoothedConf = current.confidence * (1 - Float(alpha)) + newConf * Float(alpha)
                 filteredDetection = FilteredDetection(box: smoothedBox, confidence: smoothedConf)
@@ -70,45 +51,53 @@ class PipelineManager: ObservableObject {
                 filteredDetection = FilteredDetection(box: newBox, confidence: newConf)
             }
         } else {
-            // Decay
             if var current = filteredDetection {
                 current.confidence *= decayFactor
-                if current.confidence < 0.05 {
-                    filteredDetection = nil
-                } else {
-                    filteredDetection = current
-                }
+                filteredDetection = current.confidence < 0.05 ? nil : current
             }
         }
 
-        updateHaptics()
+        updateGuidanceAndHaptics()
     }
-    */
 
-    private func updateHaptics() {
+    var guidanceColor: Color {
+        if guidanceScore < 0.25 { return .red }
+        if guidanceScore < 0.5 { return .orange }
+        if guidanceScore < 0.75 { return .yellow }
+        return .green
+    }
+
+    private func updateGuidanceAndHaptics() {
         guard let detection = filteredDetection else {
+            guidanceScore = 0
+            directionText = "Move camera slowly"
             hapticManager.updateHaptic(intensity: 0, sharpness: 0)
             return
         }
 
-        // Intensity logic: Area * Centering^2 * Confidence
-        let area = Float(detection.box.width * detection.box.height)
-
-        // Centering: 1.0 - distance from (0.5, 0.5)
         let centerX = Float(detection.box.midX)
         let centerY = Float(detection.box.midY)
         let dx = centerX - 0.5
         let dy = centerY - 0.5
-        let dist = sqrt(dx*dx + dy*dy)
-        let centering = max(0, 1.0 - (dist / 1)) // Sharper centering falloff
+        let dist = sqrt(dx * dx + dy * dy)
+        let centering = max(0, 1.0 - (dist / 0.5))
 
-        let magnitude = area * pow(Float(centering), 2) * detection.confidence
+        let area = Float(detection.box.width * detection.box.height)
+        let proximity = min(1.0, area / 0.25)
 
-        // Map to [0, 1] - boosting significantly to be noticeable
-        let intensity = min(1, magnitude * 40.0)
-        let sharpness = Float(centering) // Crisper when centered
+        let score = min(1.0, 0.5 * centering + 0.3 * proximity + 0.2 * detection.confidence)
+        guidanceScore = score
 
-        // print("[Haptics] Magnitude: \(magnitude), Intensity: \(intensity), Sharpness: \(sharpness)")
+        if abs(dx) < 0.08 && abs(dy) < 0.08 {
+            directionText = proximity > 0.75 ? "Target is right in front of you" : "Keep straight"
+        } else if abs(dx) > abs(dy) {
+            directionText = dx > 0 ? "Move right" : "Move left"
+        } else {
+            directionText = dy > 0 ? "Move down" : "Move up"
+        }
+
+        let intensity = min(1, score)
+        let sharpness = min(1, max(0.1, centering))
         hapticManager.updateHaptic(intensity: intensity, sharpness: sharpness)
     }
 }

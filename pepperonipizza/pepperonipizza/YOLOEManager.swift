@@ -1,7 +1,6 @@
 import CoreImage
 import Foundation
 import QuartzCore
-import UIKit
 import YOLO
 
 struct YOLOESegmentHit {
@@ -17,7 +16,7 @@ final class YOLOEManager: ObservableObject {
     @Published var isModelLoaded = false
     @Published var isLoading = false
 
-    @Published var confidenceThreshold: Double = 0.30 {
+    @Published var confidenceThreshold: Double = 0.70 {
         didSet { model?.setConfidenceThreshold(confidenceThreshold) }
     }
     @Published var iouThreshold: Double = 0.45 {
@@ -103,7 +102,12 @@ final class YOLOEManager: ObservableObject {
         print("🧹 [YOLOE] Model unloaded")
     }
 
-    func analyzeFrame(in pixelBuffer: CVPixelBuffer, minAreaRatio: CGFloat) async -> YOLOESegmentHit? {
+    func analyzeFrame(
+        in pixelBuffer: CVPixelBuffer,
+        targetLabel: String,
+        minAreaRatio: CGFloat,
+        minConfidence: Float = 0.70
+    ) async -> YOLOESegmentHit? {
         guard let model else { return nil }
         guard !isInferencing else { return nil }
 
@@ -113,12 +117,23 @@ final class YOLOEManager: ObservableObject {
         isInferencing = true
         defer { isInferencing = false }
 
+        let target = targetLabel.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !target.isEmpty else { return nil }
+
         return await Task.detached(priority: .userInitiated) {
             let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
             let result = model(ciImage)
 
-            guard let best = result.boxes.max(by: {
-                ($0.xywhn.width * $0.xywhn.height) < ($1.xywhn.width * $1.xywhn.height)
+            let matches = result.boxes.filter { box in
+                let cls = box.cls.lowercased()
+                let labelMatches = cls.contains(target) || target.contains(cls)
+                return labelMatches && box.conf >= minConfidence
+            }
+
+            guard let best = matches.max(by: {
+                let lhs = $0.conf * Float($0.xywhn.width * $0.xywhn.height)
+                let rhs = $1.conf * Float($1.xywhn.width * $1.xywhn.height)
+                return lhs < rhs
             }) else {
                 return nil
             }
@@ -135,24 +150,4 @@ final class YOLOEManager: ObservableObject {
         }.value
     }
 
-    static func cropNormalizedRect(from pixelBuffer: CVPixelBuffer, normalizedBox: CGRect) -> UIImage? {
-        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
-        let extent = ciImage.extent
-
-        // Vision-style normalized coordinates are bottom-left based.
-        let rect = CGRect(
-            x: max(0, min(1, normalizedBox.minX)) * extent.width,
-            y: max(0, min(1, 1.0 - normalizedBox.maxY)) * extent.height,
-            width: max(0, min(1, normalizedBox.width)) * extent.width,
-            height: max(0, min(1, normalizedBox.height)) * extent.height
-        ).integral
-
-        guard rect.width > 1, rect.height > 1 else { return nil }
-        let clipped = rect.intersection(extent)
-        guard !clipped.isNull, clipped.width > 1, clipped.height > 1 else { return nil }
-
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(ciImage, from: clipped) else { return nil }
-        return UIImage(cgImage: cgImage)
-    }
 }

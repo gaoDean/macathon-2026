@@ -1,42 +1,52 @@
 import SwiftUI
 
-private enum AppPhase: Equatable {
-    case initializing
-    case scanning
-    case llmComputing
-    case result(String)
-}
-
 struct ContentView: View {
     @StateObject private var cameraManager = CameraManager()
     @StateObject private var yoloManager = YOLOEManager()
-    @StateObject private var vlmManager = QwenVLMManager()
     @StateObject private var speechManager = SpeechManager()
+    @StateObject private var speechInput = SpeechInputManager()
+    @StateObject private var pipelineManager = PipelineManager()
 
-    @State private var phase: AppPhase = .initializing
-    @State private var isPipelineBusy = false
+    @State private var statusText: String = "Loading detector..."
+    @State private var isReady = false
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            CameraPreviewView(session: cameraManager.session)
+                .ignoresSafeArea()
 
-            switch phase {
-            case .initializing:
-                EmptyView()
+            pipelineManager.guidanceColor
+                .opacity(0.22)
+                .ignoresSafeArea()
 
-            case .scanning:
-                PulseOverlay(color: .blue)
+            VStack(spacing: 16) {
+                Spacer()
 
-            case .llmComputing:
-                PulseOverlay(color: .green)
+                VStack(spacing: 8) {
+                    Text(pipelineManager.targetLabel.isEmpty ? "Object Finder" : "Finding \(pipelineManager.targetLabel)")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.white)
 
-            case .result(let priceText):
-                LargePriceView(priceText: priceText)
-            }
-        }
-        .onTapGesture {
-            if case .result = phase {
-                Task { await resetToScanning() }
+                    Text(statusText)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.95))
+
+                    Text(pipelineManager.directionText)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(pipelineManager.guidanceColor)
+                        .padding(.top, 4)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .background(Color.black.opacity(0.4))
+                .cornerRadius(16)
+
+                Button(action: toggleListening) {
+                    Image(systemName: speechInput.isListening ? "stop.circle.fill" : "mic.circle.fill")
+                        .font(.system(size: 76, weight: .regular))
+                        .foregroundColor(speechInput.isListening ? .red : .white)
+                }
+                .padding(.bottom, 36)
             }
         }
         .onAppear {
@@ -47,119 +57,77 @@ struct ContentView: View {
 
             Task {
                 await yoloManager.loadModel()
-                if yoloManager.isModelLoaded {
-                    phase = .scanning
+                yoloManager.confidenceThreshold = 0.70
+                isReady = yoloManager.isModelLoaded
+                statusText = isReady ? "Tap the mic and say the object" : "Detector failed to load"
+                if isReady {
+                    speechManager.speak("Object finder ready. Tap and say what you want to find.")
                 }
             }
         }
         .onDisappear {
             cameraManager.onFrame = nil
             cameraManager.stopSession()
+            speechInput.stopListening()
             yoloManager.unloadModel()
-            vlmManager.unloadModel()
+            pipelineManager.stopScanning()
+        }
+    }
+
+    private func toggleListening() {
+        guard isReady else { return }
+
+        if speechInput.isListening {
+            speechInput.stopListening()
+            statusText = "Stopped listening"
+            return
+        }
+
+        Task {
+            let allowed = await speechInput.requestPermissions()
+            guard allowed else {
+                statusText = "Speech permission denied"
+                speechManager.speak("Speech permission is required.")
+                return
+            }
+
+            statusText = "Listening..."
+            speechInput.startListening { finalText in
+                let cleaned = finalText
+                    .lowercased()
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+
+                guard !cleaned.isEmpty else {
+                    statusText = "I didn't catch that"
+                    speechManager.speak("I did not catch that. Please try again.")
+                    return
+                }
+
+                pipelineManager.startScanning(for: cleaned)
+                statusText = "Finding \(cleaned)"
+                speechManager.speak("Finding \(cleaned)")
+            }
         }
     }
 
     private func handleFrame(_ pixelBuffer: CVPixelBuffer) async {
-        guard phase == .scanning, !isPipelineBusy else { return }
-        guard let hit = await yoloManager.analyzeFrame(in: pixelBuffer, minAreaRatio: 0.04) else { return }
+        guard isReady else { return }
+        guard !pipelineManager.targetLabel.isEmpty else { return }
 
-        isPipelineBusy = true
-        defer { isPipelineBusy = false }
+        let hit = await yoloManager.analyzeFrame(
+            in: pixelBuffer,
+            targetLabel: pipelineManager.targetLabel,
+            minAreaRatio: 0.01,
+            minConfidence: 0.70
+        )
 
-        guard let cropped = YOLOEManager.cropNormalizedRect(from: pixelBuffer, normalizedBox: hit.normalizedBox) else {
-            return
-        }
-
-        let imageForLLM = CameraManager.compressForVLM(cropped) ?? cropped
-
-        phase = .llmComputing
-
-        // Keep only one heavy model in memory at a time.
-        yoloManager.unloadModel()
-
-        let output = await vlmManager.extractText(from: imageForLLM)
-        vlmManager.unloadModel()
-
-        let normalizedPrice = normalizePriceText(output)
-        phase = .result(normalizedPrice)
-        speechManager.speakPrice(normalizedPrice)
-    }
-
-    private func normalizePriceText(_ text: String) -> String {
-        let pattern = #"\d+(?:\.\d+)?"#
-        if let regex = try? NSRegularExpression(pattern: pattern),
-           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-           let range = Range(match.range, in: text) {
-            return "$" + String(text[range])
-        }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func resetToScanning() async {
-        guard !isPipelineBusy else { return }
-        vlmManager.unloadModel()
-        await yoloManager.loadModel()
-        if yoloManager.isModelLoaded {
-            phase = .scanning
-        } else {
-            phase = .initializing
-        }
-    }
-}
-
-private struct PulseOverlay: View {
-    let color: Color
-    @State private var pulse = false
-
-    var body: some View {
-        ZStack {
-            color
-                .opacity(pulse ? 0.95 : 0.65)
-                .ignoresSafeArea()
-
-            Circle()
-                .fill(color)
-                .scaleEffect(pulse ? 2.2 : 0.9)
-                .blur(radius: 36)
-                .opacity(0.95)
-                .ignoresSafeArea()
-
-            Circle()
-                .stroke(color.opacity(1.0), lineWidth: 42)
-                .scaleEffect(pulse ? 1.8 : 0.6)
-                .blur(radius: 8)
-                .opacity(0.9)
-                .ignoresSafeArea()
-        }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
-                pulse = true
+        await MainActor.run {
+            pipelineManager.update(with: hit)
+            if hit == nil {
+                statusText = "Searching for \(pipelineManager.targetLabel)"
+            } else {
+                statusText = "\(Int(pipelineManager.guidanceScore * 100))% aligned"
             }
         }
-    }
-}
-
-private struct LargePriceView: View {
-    let priceText: String
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color.black
-
-                // Layout text in a landscape-sized box first, then rotate.
-                Text(priceText)
-                    .font(.system(size: geo.size.height * 2.0, weight: .black, design: .rounded))
-                    .minimumScaleFactor(0.001)
-                    .lineLimit(1)
-                    .foregroundColor(.white)
-                    .frame(width: geo.size.height * 0.98, height: geo.size.width * 0.98)
-                    .rotationEffect(.degrees(90))
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
-            }
-        }
-        .ignoresSafeArea()
     }
 }

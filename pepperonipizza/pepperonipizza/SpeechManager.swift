@@ -15,15 +15,19 @@ final class SpeechManager: ObservableObject {
         }
     }
 
-    func speakPrice(_ priceText: String) {
+    func speak(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
         configureAudioSessionIfNeeded()
 
-        let utterance = AVSpeechUtterance(string: priceText)
-        utterance.rate = 0.52
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        let utterance = AVSpeechUtterance(string: trimmed)
+        utterance.rate = 0.5
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-AU")
+            ?? AVSpeechSynthesisVoice(language: "en-GB")
+            ?? AVSpeechSynthesisVoice(language: "en-US")
         utterance.volume = 1.0
 
-        print("🔊 [Speech] Speaking: \(priceText)")
         synthesizer.stopSpeaking(at: .immediate)
         synthesizer.speak(utterance)
     }

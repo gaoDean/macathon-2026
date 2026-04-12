@@ -1,6 +1,6 @@
 //
 //  AppDelegate.swift
-//  pepperonipizza
+//  itemfinder
 //
 //  Real-time segmentation MVP
 //
