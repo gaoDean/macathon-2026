@@ -68,13 +68,15 @@ private struct LocalTokenizerLoader: MLXLMCommon.TokenizerLoader {
 /// This works at the logit level: before sampling, every disallowed token's
 /// logit is set to -inf, so the model literally cannot produce it.
 class GrammarMaskProcessor: LogitProcessor {
-    /// Pre-computed mask: 0.0 for allowed tokens, -inf for disallowed.
-    /// Lazy initialized on the first step to safely capture `vocabSize`.
     var mask: MLXArray?
     let tokenizer: any MLXLMCommon.Tokenizer
+    let allowedChars: Set<Character>
+    let allowEOS: Bool
 
-    init(tokenizer: any MLXLMCommon.Tokenizer) {
+    init(tokenizer: any MLXLMCommon.Tokenizer, allowedChars: Set<Character>, allowEOS: Bool) {
         self.tokenizer = tokenizer
+        self.allowedChars = allowedChars
+        self.allowEOS = allowEOS
     }
 
     // No-op
@@ -84,20 +86,19 @@ class GrammarMaskProcessor: LogitProcessor {
         let vocabSize = logits.dim(-1)
         
         if mask == nil {
-            let allowedChars = Set("0123456789.")
             var maskValues = [Float](repeating: -Float.infinity, count: vocabSize)
-
+            let eosId = tokenizer.eosToken.flatMap { tokenizer.convertTokenToId($0) }
+            
             var allowedCount = 0
             for id in 0..<vocabSize {
-                if let eosToken = tokenizer.eosToken,
-                   let eosId = tokenizer.convertTokenToId(eosToken),
-                   id == eosId {
+                if allowEOS, let eos = eosId, id == eos {
                     maskValues[id] = 0.0
                     allowedCount += 1
                     continue
                 }
 
                 let decoded = tokenizer.decode(tokenIds: [id])
+                // Qwen treats spaces explicitly, stripping whitespaces ensures we only validate the core payload
                 let trimmed = decoded.trimmingCharacters(in: .whitespaces)
 
                 if !trimmed.isEmpty && trimmed.allSatisfy({ allowedChars.contains($0) }) {
@@ -105,7 +106,6 @@ class GrammarMaskProcessor: LogitProcessor {
                     allowedCount += 1
                 }
             }
-
             print("🔒 [Grammar] Built logit mask: \(allowedCount) tokens allowed out of \(vocabSize)")
             self.mask = MLXArray(maskValues).reshaped(1, vocabSize)
         }
@@ -113,7 +113,6 @@ class GrammarMaskProcessor: LogitProcessor {
         return logits + mask!
     }
 
-    // No-op
     func didSample(token: MLXArray) {}
 }
 
@@ -194,81 +193,79 @@ class QwenVLMManager: ObservableObject {
                 return "[Error: Could not convert image]"
             }
 
-            // Build user input with image
-            let userInput = UserInput(
-                chat: [
-                    .user(
-                        "Extract the primary price from this supermarket price label. Output ONLY the numerical price using digits and a decimal point. Do not include currency symbols, units, or any other text.",
-                        images: [.ciImage(ciImage)]
-                    )
-                ],
-                processing: .init(resize: CGSize(width: 512, height: 512))
-            )
-
-            // Prepare input (tokenize + process image)
-            let inputStartTime = CFAbsoluteTimeGetCurrent()
-            let input = try await container.prepare(input: userInput)
-            print("✅ [VLM] Input preparation complete. Time: \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - inputStartTime))s")
-
-            // Use container.perform to get direct access to model/tokenizer
-            // so we can inject our custom GrammarMaskProcessor
-            let generateStartTime = CFAbsoluteTimeGetCurrent()
-
-            let stream: AsyncStream<Generation> = try await container.perform { context in
-                let grammarProcessor = GrammarMaskProcessor(tokenizer: context.tokenizer)
-
-                let parameters = GenerateParameters(
-                    maxTokens: 32,       // Prices are short — no need for 512
-                    kvBits: 4,
-                    temperature: 0.1
-                )
-
-                // Create TokenIterator with our custom processor injected
-                let iterator = try TokenIterator(
-                    input: input,
-                    model: context.model,
-                    processor: grammarProcessor,
-                    sampler: parameters.sampler(),
-                    prefillStepSize: parameters.prefillStepSize,
-                    maxTokens: parameters.maxTokens
-                )
-
-                // Generate the stream using the low-level generateTask API
-                let (stream, _) = generateTask(
-                    promptTokenCount: input.text.tokens.size,
-                    modelConfiguration: context.configuration,
-                    tokenizer: context.tokenizer,
-                    iterator: iterator
-                )
-                return stream
-            }
-
-            print("✅ [VLM] Generation stream created with grammar masking. Awaiting first token...")
-
-            var result = ""
-            var firstTokenReceived = false
-            for await generation in stream {
-                if !firstTokenReceived {
-                    print("✅ [VLM] First token received! Prefill Time: \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - generateStartTime))s.")
-                    firstTokenReceived = true
-                }
+            // Use container.perform to orchestrate two separate generations manually
+            // while holding the KV Cache perfectly in memory.
+            let finalOutput: String = try await container.perform { context in
+                let parameters = GenerateParameters(maxTokens: 16, kvBits: 4, temperature: 0.1)
+                let eosId = context.tokenizer.eosToken.flatMap { context.tokenizer.convertTokenToId($0) }
                 
-                switch generation {
-                case .chunk(let text):
-                    result += text
-                    self.streamingText = result
-                case .info(let info):
-                    print("📊 [VLM] Generation Complete: \(info.tokensPerSecond) tokens/sec. Prompt eval: \(info.promptTokensPerSecond) tokens/sec")
-                case .toolCall:
-                    break
+                print("🕒 [VLM] Starting PHASE 1: Price Extraction")
+                let userInput1 = UserInput(
+                    chat: [.user("Extract the primary price from this supermarket price label. Output ONLY the numerical price using digits and a decimal point. Do not include currency symbols, units, or any other text.", images: [.ciImage(ciImage)])],
+                    processing: .init(resize: CGSize(width: 512, height: 512))
+                )
+                let input1 = try await context.processor.prepare(input: userInput1)
+                
+                // Initialize cache once, will be shared across both generations
+                let cache = context.model.newCache(parameters: parameters)
+                
+                let priceProcessor = GrammarMaskProcessor(tokenizer: context.tokenizer, allowedChars: Set("0123456789."), allowEOS: true)
+                var iterator1 = try TokenIterator(
+                    input: input1, model: context.model, cache: cache,
+                    processor: priceProcessor, sampler: parameters.sampler(), maxTokens: parameters.maxTokens
+                )
+                
+                var priceStr = ""
+                var priceTokens = [Int]()
+                while let token = iterator1.next() {
+                    priceTokens.append(token)
+                    if token == eosId { break }
+                    let decoded = context.tokenizer.decode(tokenIds: [token])
+                    priceStr += decoded
+                    
+                    let streamOut = "Price: $\(priceStr)"
+                    await MainActor.run { self.streamingText = streamOut }
                 }
+
+                print("✅ [VLM] Phase 1 Complete. Price: \(priceStr). Starting PHASE 2...")
+                
+                // // PHASE 2: DISCOUNT STRATEGY
+                // // We manually append the Qwen chat template tags to seamlessly inject the follow-up prompt
+                // var nextPromptString = ""
+                // if priceTokens.last != eosId {
+                //     nextPromptString += "<|im_end|>"
+                // }
+                // nextPromptString += "\n<|im_start|>user\nWhat is the discount on this label? Choose strictly one from: [no discount, 5%, 10%, 20%, 25%, 30%, 40%, 50%, 60%, 75%, 80%]. Output ONLY the discount. No other text.<|im_end|>\n<|im_start|>assistant\n"
+                
+                // let nextTokens = context.tokenizer.encode(text: nextPromptString, addSpecialTokens: false)
+                // let input2 = LMInput(tokens: MLXArray(nextTokens).reshaped(1, -1))
+                
+                // let discountProcessor = GrammarMaskProcessor(tokenizer: context.tokenizer, allowedChars: Set("0123456789%nodiscut "), allowEOS: true)
+                // var iterator2 = try TokenIterator(
+                //     input: input2, model: context.model, cache: cache,  // Use identical prefilled cache
+                //     processor: discountProcessor, sampler: parameters.sampler(), maxTokens: parameters.maxTokens
+                // )
+                
+                // var discountStr = ""
+                // while let token = iterator2.next() {
+                //     if token == eosId { break }
+                //     let decoded = context.tokenizer.decode(tokenIds: [token])
+                //     discountStr += decoded
+                    
+                //     let streamOut = "Price: $\(priceStr)\nDiscount: \(discountStr)"
+                //     await MainActor.run { self.streamingText = streamOut }
+                // }
+                
+                // print("✅ [VLM] Phase 2 Complete. Discount: \(discountStr).")
+                
+                // return "Price: $\(priceStr.trimmingCharacters(in: .whitespaces))\nDiscount: \(discountStr.trimmingCharacters(in: .whitespaces))"
+                return "Price: $\(priceStr.trimmingCharacters(in: .whitespaces))\n"
             }
 
             print("✅ [VLM] Finished extraction in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startTime))s")
 
-            let cleaned = result.trimmingCharacters(in: .whitespacesAndNewlines)
-            self.extractedText = cleaned
-            return cleaned
+            self.extractedText = finalOutput
+            return finalOutput
         } catch {
             let errorMsg = "[Error: \(error.localizedDescription)]"
             self.extractedText = errorMsg
