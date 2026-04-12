@@ -60,6 +60,65 @@ private struct LocalTokenizerLoader: MLXLMCommon.TokenizerLoader {
     }
 }
 
+// MARK: - Grammar-Constrained Logit Processor
+
+/// A LogitProcessor that restricts the model's output vocabulary to only
+/// tokens that decode to allowed characters (digits 0-9 and ".") plus EOS.
+///
+/// This works at the logit level: before sampling, every disallowed token's
+/// logit is set to -inf, so the model literally cannot produce it.
+class GrammarMaskProcessor: LogitProcessor {
+    /// Pre-computed mask: 0.0 for allowed tokens, -inf for disallowed.
+    /// Lazy initialized on the first step to safely capture `vocabSize`.
+    var mask: MLXArray?
+    let tokenizer: any MLXLMCommon.Tokenizer
+
+    init(tokenizer: any MLXLMCommon.Tokenizer) {
+        self.tokenizer = tokenizer
+    }
+
+    // No-op
+    func prompt(_ prompt: MLXArray) {}
+
+    func process(logits: MLXArray) -> MLXArray {
+        let vocabSize = logits.dim(-1)
+        
+        if mask == nil {
+            let allowedChars = Set("0123456789.")
+            var maskValues = [Float](repeating: -Float.infinity, count: vocabSize)
+
+            var allowedCount = 0
+            for id in 0..<vocabSize {
+                if let eosToken = tokenizer.eosToken,
+                   let eosId = tokenizer.convertTokenToId(eosToken),
+                   id == eosId {
+                    maskValues[id] = 0.0
+                    allowedCount += 1
+                    continue
+                }
+
+                let decoded = tokenizer.decode(tokenIds: [id])
+                let trimmed = decoded.trimmingCharacters(in: .whitespaces)
+
+                if !trimmed.isEmpty && trimmed.allSatisfy({ allowedChars.contains($0) }) {
+                    maskValues[id] = 0.0
+                    allowedCount += 1
+                }
+            }
+
+            print("🔒 [Grammar] Built logit mask: \(allowedCount) tokens allowed out of \(vocabSize)")
+            self.mask = MLXArray(maskValues).reshaped(1, vocabSize)
+        }
+
+        return logits + mask!
+    }
+
+    // No-op
+    func didSample(token: MLXArray) {}
+}
+
+// MARK: - VLM Manager
+
 @MainActor
 class QwenVLMManager: ObservableObject {
     @Published var isModelLoaded = false
@@ -102,8 +161,8 @@ class QwenVLMManager: ObservableObject {
         }
     }
 
-    /// Extract text from a UIImage using the VLM.
-    /// Image should already be compressed to 680x680.
+    /// Extract price text from a UIImage using the VLM with grammar-constrained decoding.
+    /// Only digits and "." can be output by the model.
     func extractText(from image: UIImage) async -> String {
         guard let container = modelContainer else {
             return "[Error: Model not loaded]"
@@ -117,17 +176,16 @@ class QwenVLMManager: ObservableObject {
         streamingText = ""
         extractedText = ""
 
-        // Strictly constrain MLX GPU caching on mobile devices (e.g. max 100MB of extra cache)
+        // Strictly constrain MLX GPU caching on mobile devices
         MLX.GPU.set(cacheLimit: 100 * 1024 * 1024)
 
         defer {
             isProcessing = false
-            // Clear MLX cache to free memory after inference
             MLX.GPU.clearCache()
         }
 
         do {
-            print("🕒 [VLM] Starting text extraction...")
+            print("🕒 [VLM] Starting price extraction...")
             let startTime = CFAbsoluteTimeGetCurrent()
 
             // Convert UIImage to CIImage for the VLM
@@ -135,37 +193,57 @@ class QwenVLMManager: ObservableObject {
                 print("❌ [VLM] Failed to convert UIImage to CIImage.")
                 return "[Error: Could not convert image]"
             }
-            print("🕒 [VLM] Image converted. Readying input (resizing/tokenizing).")
 
             // Build user input with image
-            // Reduced to 512x512 to halve the number of visual tokens (and KV cache memory footprint)
             let userInput = UserInput(
                 chat: [
                     .user(
-                        "Extract all text visible in this image. Output only the extracted text, nothing else. If no text is found, output 'No text found.'",
+                        "Extract the primary price from this supermarket price label. Output ONLY the numerical price using digits and a decimal point. Do not include currency symbols, units, or any other text.",
                         images: [.ciImage(ciImage)]
                     )
                 ],
                 processing: .init(resize: CGSize(width: 512, height: 512))
             )
 
-            // Prepare input
+            // Prepare input (tokenize + process image)
             let inputStartTime = CFAbsoluteTimeGetCurrent()
             let input = try await container.prepare(input: userInput)
-            print("✅ [VLM] Input preparation complete. Time: \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - inputStartTime))s. Starting inference on GPU.")
+            print("✅ [VLM] Input preparation complete. Time: \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - inputStartTime))s")
 
-            let parameters = GenerateParameters(
-                maxTokens: 512,
-                kvBits: 4,     // Quantize KV cache to 4-bits -> saves massive amount of memory
-                temperature: 0.1  // Low temperature for factual extraction
-            )
-
+            // Use container.perform to get direct access to model/tokenizer
+            // so we can inject our custom GrammarMaskProcessor
             let generateStartTime = CFAbsoluteTimeGetCurrent()
-            let stream = try await container.generate(
-                input: input,
-                parameters: parameters
-            )
-            print("✅ [VLM] Generation stream created. Awaiting first token... (Prompt evaluation happens here)")
+
+            let stream: AsyncStream<Generation> = try await container.perform { context in
+                let grammarProcessor = GrammarMaskProcessor(tokenizer: context.tokenizer)
+
+                let parameters = GenerateParameters(
+                    maxTokens: 32,       // Prices are short — no need for 512
+                    kvBits: 4,
+                    temperature: 0.1
+                )
+
+                // Create TokenIterator with our custom processor injected
+                let iterator = try TokenIterator(
+                    input: input,
+                    model: context.model,
+                    processor: grammarProcessor,
+                    sampler: parameters.sampler(),
+                    prefillStepSize: parameters.prefillStepSize,
+                    maxTokens: parameters.maxTokens
+                )
+
+                // Generate the stream using the low-level generateTask API
+                let (stream, _) = generateTask(
+                    promptTokenCount: input.text.tokens.size,
+                    modelConfiguration: context.configuration,
+                    tokenizer: context.tokenizer,
+                    iterator: iterator
+                )
+                return stream
+            }
+
+            print("✅ [VLM] Generation stream created with grammar masking. Awaiting first token...")
 
             var result = ""
             var firstTokenReceived = false
@@ -188,8 +266,7 @@ class QwenVLMManager: ObservableObject {
 
             print("✅ [VLM] Finished extraction in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startTime))s")
 
-            // Clean up thinking tags if present
-            let cleaned = cleanThinkingTags(result)
+            let cleaned = result.trimmingCharacters(in: .whitespacesAndNewlines)
             self.extractedText = cleaned
             return cleaned
         } catch {
@@ -197,19 +274,5 @@ class QwenVLMManager: ObservableObject {
             self.extractedText = errorMsg
             return errorMsg
         }
-    }
-
-    /// Remove <think>...</think> tags from model output
-    private func cleanThinkingTags(_ text: String) -> String {
-        var result = text
-
-        // Remove <think>...</think> blocks (Qwen3.5 thinking mode)
-        if let thinkStart = result.range(of: "<think>"),
-           let thinkEnd = result.range(of: "</think>") {
-            let endIndex = thinkEnd.upperBound
-            result.removeSubrange(thinkStart.lowerBound..<endIndex)
-        }
-
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
