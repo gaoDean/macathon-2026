@@ -117,6 +117,9 @@ class QwenVLMManager: ObservableObject {
         streamingText = ""
         extractedText = ""
 
+        // Strictly constrain MLX GPU caching on mobile devices (e.g. max 100MB of extra cache)
+        MLX.GPU.set(cacheLimit: 100 * 1024 * 1024)
+
         defer {
             isProcessing = false
             // Clear MLX cache to free memory after inference
@@ -135,6 +138,7 @@ class QwenVLMManager: ObservableObject {
             print("🕒 [VLM] Image converted. Readying input (resizing/tokenizing).")
 
             // Build user input with image
+            // Reduced to 512x512 to halve the number of visual tokens (and KV cache memory footprint)
             let userInput = UserInput(
                 chat: [
                     .user(
@@ -142,7 +146,7 @@ class QwenVLMManager: ObservableObject {
                         images: [.ciImage(ciImage)]
                     )
                 ],
-                processing: .init(resize: CGSize(width: 680, height: 680))
+                processing: .init(resize: CGSize(width: 512, height: 512))
             )
 
             // Prepare input
@@ -152,6 +156,7 @@ class QwenVLMManager: ObservableObject {
 
             let parameters = GenerateParameters(
                 maxTokens: 512,
+                kvBits: 4,     // Quantize KV cache to 4-bits -> saves massive amount of memory
                 temperature: 0.1  // Low temperature for factual extraction
             )
 
