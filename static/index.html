@@ -813,6 +813,61 @@
                 <button class="toggle" id="contrastToggle" onclick="toggleContrast()"
                         role="switch" aria-checked="false" aria-label="Toggle high contrast"></button>
             </div>
+            
+            <!-- Learn Sounds Guide -->
+            <div style="margin-top:12px;border-top:1px solid rgba(255,255,255,0.1);padding-top:12px;">
+                <h3 style="font-size:14px;font-weight:600;margin:0 0 8px;">🔔 Learn the sounds</h3>
+                <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">Tap each button to hear and learn what the sound means.</div>
+                
+                <button class="quick-btn" style="width:100%;margin-bottom:6px;min-height:48px;font-size:14px;"
+                        onclick="playAndExplain('tap', 'Tap sound. You hear this short click when you press a button or start the microphone.')"
+                        aria-label="Play tap sound. Short click for button presses.">
+                    <span class="qe">🔵</span>Tap — button press
+                </button>
+                <button class="quick-btn" style="width:100%;margin-bottom:6px;min-height:48px;font-size:14px;"
+                        onclick="playAndExplain('success', 'Success sound. This ascending chime plays when your photo is captured or a scan completes successfully.')"
+                        aria-label="Play success sound. Ascending chime for completed actions.">
+                    <span class="qe">✅</span>Success — photo taken, scan complete
+                </button>
+                <button class="quick-btn" style="width:100%;margin-bottom:6px;min-height:48px;font-size:14px;"
+                        onclick="playAndExplain('warning', 'Warning sound. This buzzing tone plays when an allergen is detected or there is an overcharge on your receipt.')"
+                        aria-label="Play warning sound. Buzzing tone for allergens or overcharges.">
+                    <span class="qe">⚠️</span>Warning — allergen or overcharge
+                </button>
+                <button class="quick-btn" style="width:100%;margin-bottom:6px;min-height:48px;font-size:14px;"
+                        onclick="playAndExplain('error', 'Error sound. This low tone plays when something went wrong, like a blurry photo or failed scan.')"
+                        aria-label="Play error sound. Low tone for failures.">
+                    <span class="qe">❌</span>Error — blurry photo, scan failed
+                </button>
+                <button class="quick-btn" style="width:100%;margin-bottom:6px;min-height:48px;font-size:14px;"
+                        onclick="playAndExplain('focus', 'Focus sound. This very short tick plays when your camera is focused and ready to take a clear photo.')"
+                        aria-label="Play focus sound. Quick tick when camera is focused.">
+                    <span class="qe">📷</span>Focus — camera ready to shoot
+                </button>
+            </div>
+            
+            <!-- Voice Commands Reference -->
+            <div style="margin-top:12px;border-top:1px solid rgba(255,255,255,0.1);padding-top:12px;">
+                <h3 style="font-size:14px;font-weight:600;margin:0 0 8px;">🎤 Voice commands</h3>
+                <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">Say any of these after tapping the microphone button.</div>
+                <div style="font-size:13px;line-height:2;color:var(--text);" role="list" aria-label="Available voice commands">
+                    <div role="listitem">📸 <strong>"Take a picture"</strong> or <strong>"capture"</strong></div>
+                    <div role="listitem">🔄 <strong>"New picture"</strong> or <strong>"retake"</strong></div>
+                    <div role="listitem">🔍 <strong>"Find milk"</strong> or <strong>"where is the yoghurt"</strong></div>
+                    <div role="listitem">🌟 <strong>"What's on special"</strong></div>
+                    <div role="listitem">⚖️ <strong>"Which is best value"</strong></div>
+                    <div role="listitem">📅 <strong>"Expiry date"</strong> or <strong>"when does this expire"</strong></div>
+                    <div role="listitem">📊 <strong>"Scan barcode"</strong></div>
+                    <div role="listitem">🧾 <strong>"Scan receipt"</strong></div>
+                    <div role="listitem">🛒 <strong>"Add milk to list"</strong></div>
+                    <div role="listitem">💰 <strong>"Add $4.50 to budget"</strong></div>
+                    <div role="listitem">💵 <strong>"What's my total"</strong></div>
+                    <div role="listitem">🔁 <strong>"Repeat"</strong> or <strong>"say that again"</strong></div>
+                    <div role="listitem">❓ <strong>"Help"</strong> — hear all commands</div>
+                    <div role="listitem">🔔 <strong>"Learn sounds"</strong> — hear what each sound means</div>
+                    <div role="listitem">💬 Or just ask any question about what you see!</div>
+                </div>
+            </div>
         </div>
     </div>
     
@@ -850,7 +905,11 @@
             <div class="help-num">5</div>
             <div class="help-text"><strong>Hands-Free</strong><br>Toggle on to have a continuous conversation — I'll auto-listen after every answer.</div>
         </div>
-        <button class="help-close" onclick="closeHelp()">Got it — let's shop!</button>
+        <div class="help-step">
+            <div class="help-num">6</div>
+            <div class="help-text"><strong>Audio Cues</strong><br>You'll hear short sounds through your earphone: a click for buttons, a chime for success, a buzz for warnings. Say "learn sounds" to hear them all explained.</div>
+        </div>
+        <button class="help-close" onclick="closeHelp()" aria-label="Close tutorial and start using the app">Got it — let's shop!</button>
     </div>
 </div>
 
@@ -951,6 +1010,29 @@ function haptic(type = 'tap') {
             osc.start(); osc.stop(audioCtx.currentTime + 0.03);
         }
     } catch(e) {}
+}
+
+// Play a sound then speak its explanation
+function playAndExplain(type, explanation) {
+    haptic(type);
+    setTimeout(() => announce(explanation, true), 500);
+}
+
+// Walk through all sounds with explanations
+function learnAllSounds() {
+    const sounds = [
+        { type: 'tap', text: 'First, the tap sound. A short click you hear when pressing buttons.' },
+        { type: 'success', text: 'Next, the success sound. An ascending chime when a photo is captured or scan completes.' },
+        { type: 'warning', text: 'Next, the warning sound. A buzzing tone for allergen alerts or receipt overcharges.' },
+        { type: 'error', text: 'Next, the error sound. A low tone when something goes wrong, like a blurry photo.' },
+        { type: 'focus', text: 'Finally, the focus sound. A very quick tick when your camera is focused and ready. That\'s all 5 sounds. You can hear them again by saying learn sounds, or find them in Profile, Accessibility.' }
+    ];
+    let delay = 0;
+    for (const s of sounds) {
+        setTimeout(() => haptic(s.type), delay);
+        setTimeout(() => announce(s.text, true), delay + 500);
+        delay += 5000; // 5 seconds between each
+    }
 }
 
 // ═══ ACCESSIBILITY ═══
@@ -1226,6 +1308,10 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         if (lower.includes("expiry") || lower.includes("expire") || lower.includes("best before") || lower.includes("use by") || lower.includes("expiration")) {
             if (capturedImageData) { askQuestion("Read the expiry date, best-before date, or use-by date on this product. Tell me if it is still within date."); }
             else { announce("Take a photo of the product first, then I can read the expiry date."); }
+            return;
+        }
+        if (lower.includes("learn sound") || lower.includes("what are the sound") || lower.includes("explain sound")) {
+            learnAllSounds();
             return;
         }
         if (lower.includes("help") || lower.includes("what can i say") || lower.includes("commands")) {
