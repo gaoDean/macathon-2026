@@ -1278,6 +1278,8 @@ async function askQuestion(question) {
     } finally {
         document.getElementById("loadingOverlay").classList.remove("visible");
         isProcessing = false;
+        // Resume always-on listening
+        setTimeout(startListening, 800);
     }
 }
 
@@ -1400,16 +1402,39 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         }
         askQuestion(text);
     };
-    recognition.onerror = () => { micBtn.classList.remove("listening"); announce("Didn't catch that. Try again."); };
-    recognition.onend = () => micBtn.classList.remove("listening");
+    recognition.onerror = (e) => { 
+        micBtn.classList.remove("listening"); 
+        if (e.error !== 'no-speech' && e.error !== 'aborted') announce("Didn't catch that. Try again."); 
+        // Auto-restart after error (unless aborted intentionally)
+        if (e.error !== 'aborted') setTimeout(startListening, 500);
+    };
+    recognition.onend = () => {
+        micBtn.classList.remove("listening");
+        // Always restart — keep listening
+        if (!isProcessing) setTimeout(startListening, 300);
+    };
+}
+
+function startListening() {
+    if (!recognition) return;
+    try {
+        micBtn.classList.add("listening"); 
+        setStatus("🎤 Listening...", "ready");
+        recognition.start();
+    } catch(e) {
+        // Already started, ignore
+        setTimeout(startListening, 500);
+    }
 }
 
 micBtn.onclick = () => {
     if (recognition) {
-        micBtn.classList.add("listening"); setStatus("🎤 Listening...", "ready");
-        recognition.start(); haptic("tap");
+        startListening(); haptic("tap");
     } else { announce("Voice not supported."); }
 };
+
+// Auto-start listening on page load
+setTimeout(startListening, 1500);
 
 document.getElementById("textInput").addEventListener("keydown", e => {
     if (e.key === "Enter") { const t = e.target.value.trim(); if (t) { askQuestion(t); e.target.value = ""; } }
