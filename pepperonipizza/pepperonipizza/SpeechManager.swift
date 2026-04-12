@@ -19,7 +19,7 @@ final class SpeechManager: ObservableObject {
         configureAudioSessionIfNeeded()
 
         let utterance = AVSpeechUtterance(string: priceText)
-        utterance.rate = 0.62
+        utterance.rate = 0.52
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
         utterance.volume = 1.0
 
