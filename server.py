@@ -645,7 +645,7 @@ if __name__ == "__main__":
     
     # Check for SSL certs
     import ssl
-    PORT = 5003
+    PORT = 8443
     cert_file = os.path.join(os.path.dirname(__file__), "cert.pem")
     key_file = os.path.join(os.path.dirname(__file__), "key.pem")
     
