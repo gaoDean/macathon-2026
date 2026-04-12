@@ -7,9 +7,14 @@ final class SpeechInputManager: NSObject, ObservableObject {
     @Published var transcript: String = ""
     @Published var isListening: Bool = false
     @Published var authorizationDenied: Bool = false
+    @Published var inputLevel: Float = 0
 
     private let audioEngine = AVAudioEngine()
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+
+    var isRecognizerAvailable: Bool {
+        recognizer?.isAvailable ?? false
+    }
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var isTapInstalled = false
@@ -64,6 +69,22 @@ final class SpeechInputManager: NSObject, ObservableObject {
 
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
                 self?.recognitionRequest?.append(buffer)
+
+                guard let channelData = buffer.floatChannelData?[0] else { return }
+                let frames = Int(buffer.frameLength)
+                guard frames > 0 else { return }
+
+                var sum: Float = 0
+                for i in 0..<frames {
+                    let x = channelData[i]
+                    sum += x * x
+                }
+                let rms = sqrt(sum / Float(frames))
+                let normalized = min(1.0, max(0.0, rms * 8.0))
+
+                Task { @MainActor in
+                    self?.inputLevel = normalized
+                }
             }
             isTapInstalled = true
 
@@ -115,6 +136,7 @@ final class SpeechInputManager: NSObject, ObservableObject {
         recognitionTask = nil
         recognitionRequest = nil
         isListening = false
+        inputLevel = 0
 
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

@@ -1,6 +1,13 @@
 import SwiftUI
 import QuartzCore
 
+private enum UIStage {
+    case loading
+    case ready
+    case recording
+    case scanning
+}
+
 struct ContentView: View {
     @StateObject private var cameraManager = CameraManager()
     @StateObject private var yoloManager = YOLOEManager()
@@ -16,55 +23,51 @@ struct ContentView: View {
     @State private var fpsFrameCount: Int = 0
     @State private var fpsEMA: Double = 0
     @State private var alignmentEMA: Float = 0
+    @State private var pulse = false
+
+    private var stage: UIStage {
+        if !isReady || !speechInput.isRecognizerAvailable { return .loading }
+        if speechInput.isListening { return .recording }
+        if !pipelineManager.targetLabel.isEmpty { return .scanning }
+        return .ready
+    }
 
     var body: some View {
         ZStack {
-            CameraPreviewView(session: cameraManager.session)
-                .ignoresSafeArea()
+            Color.black.ignoresSafeArea()
 
-            pipelineManager.guidanceColor
-                .opacity(0.22)
-                .ignoresSafeArea()
+            PulseOverlay(
+                color: pulseColor,
+                amplitude: pulseAmplitude,
+                pulse: pulse
+            )
 
-            VStack(spacing: 16) {
-                Spacer()
-
-                VStack(spacing: 8) {
-                    Text(pipelineManager.targetLabel.isEmpty ? "Object Finder" : "Finding \(pipelineManager.targetLabel)")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(.white)
-
-                    Text(statusText)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.95))
-
-                    Text(pipelineManager.directionText)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(pipelineManager.guidanceColor)
-                        .padding(.top, 4)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-                .background(Color.black.opacity(0.4))
-                .cornerRadius(16)
-
-                Image(systemName: speechInput.isListening ? "mic.circle.fill" : "mic.circle")
-                    .font(.system(size: 84, weight: .regular))
-                    .foregroundColor(speechInput.isListening ? .red : .white)
-                    .scaleEffect(speechInput.isListening ? 1.08 : 1.0)
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { _ in
-                                beginHoldToRecord()
-                            }
-                            .onEnded { _ in
-                                endHoldToRecord()
-                            }
-                    )
-                    .padding(.bottom, 36)
+            EmptyView()
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in beginHoldToRecord() }
+                .onEnded { _ in endHoldToRecord() }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(accessibilityValue)
+        .accessibilityHint(accessibilityHint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            // VoiceOver users can double-tap to toggle hold-to-record behavior.
+            if speechInput.isListening {
+                endHoldToRecord()
+            } else {
+                beginHoldToRecord()
             }
         }
         .onAppear {
+            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+
             cameraManager.onFrame = { pixelBuffer in
                 Task { await handleFrame(pixelBuffer) }
             }
@@ -74,7 +77,7 @@ struct ContentView: View {
                 await yoloManager.loadModel()
                 yoloManager.confidenceThreshold = 0.70
                 isReady = yoloManager.isModelLoaded
-                statusText = isReady ? "Hold the mic and say the object" : "Detector failed to load"
+                statusText = isReady ? "Hold anywhere and say object" : "Detector failed to load"
             }
         }
         .onDisappear {
@@ -86,11 +89,69 @@ struct ContentView: View {
         }
     }
 
+    private var pulseColor: Color {
+        switch stage {
+        case .loading:
+            return .black
+        case .ready:
+            return .blue
+        case .recording:
+            return .purple
+        case .scanning:
+            return scoreColor(alignmentEMA)
+        }
+    }
+
+    private var pulseAmplitude: Double {
+        switch stage {
+        case .loading:
+            return 0
+        case .ready:
+            return 0.75
+        case .recording:
+            return Double(max(0.15, speechInput.inputLevel))
+        case .scanning:
+            return Double(max(0.2, alignmentEMA))
+        }
+    }
+
+    private var accessibilityLabel: String {
+        switch stage {
+        case .loading:
+            return "Object finder loading"
+        case .ready:
+            return "Object finder ready"
+        case .recording:
+            return "Listening"
+        case .scanning:
+            return "Finding object"
+        }
+    }
+
+    private var accessibilityValue: String {
+        switch stage {
+        case .loading:
+            return "Please wait"
+        case .ready:
+            return "Hold anywhere and say the object"
+        case .recording:
+            return "Release to start search"
+        case .scanning:
+            let pct = Int(max(0, min(100, alignmentEMA * 100)))
+            return "\(pct) percent aligned. \(pipelineManager.directionText)"
+        }
+    }
+
+    private var accessibilityHint: String {
+        speechInput.isListening
+            ? "Release your finger to submit speech"
+            : "Press and hold to record speech"
+    }
+
     private func beginHoldToRecord() {
         guard isReady else { return }
         guard !speechInput.isListening else { return }
 
-        // Reset current target/guidance immediately so UI doesn't keep saying "Finding ..."
         pipelineManager.stopScanning()
 
         Task {
@@ -103,6 +164,7 @@ struct ContentView: View {
             }
 
             didSubmitDuringHold = false
+            alignmentEMA = 0
             statusText = "Listening..."
             speechInput.startListening { finalText in
                 didSubmitDuringHold = true
@@ -147,7 +209,6 @@ struct ContentView: View {
         )
 
         await MainActor.run {
-            // FPS debug log (YOLO inference loop)
             let now = CACurrentMediaTime()
             if fpsWindowStart == 0 { fpsWindowStart = now }
             fpsFrameCount += 1
@@ -170,6 +231,11 @@ struct ContentView: View {
         }
     }
 
+    private func scoreColor(_ score: Float) -> Color {
+        let s = max(0, min(1, Double(score)))
+        return Color(hue: 0.33 * s, saturation: 1.0, brightness: 1.0)
+    }
+
     private func ema(next: Double, current: inout Double, alpha: Double) -> Double {
         if current == 0 {
             current = next
@@ -186,5 +252,35 @@ struct ContentView: View {
             current = alpha * next + (1 - alpha) * current
         }
         return current
+    }
+}
+
+private struct PulseOverlay: View {
+    let color: Color
+    let amplitude: Double
+    let pulse: Bool
+
+    var body: some View {
+        let base = max(0, min(1, amplitude))
+
+        return ZStack {
+            color
+                .opacity((pulse ? 0.25 : 0.12) * base)
+                .ignoresSafeArea()
+
+            Circle()
+                .fill(color)
+                .scaleEffect(pulse ? (1.8 + base * 0.5) : 0.9)
+                .blur(radius: 36)
+                .opacity(0.70 * base)
+                .ignoresSafeArea()
+
+            Circle()
+                .stroke(color.opacity(0.95), lineWidth: 36)
+                .scaleEffect(pulse ? (1.5 + base * 0.35) : 0.7)
+                .blur(radius: 8)
+                .opacity(0.65 * base)
+                .ignoresSafeArea()
+        }
     }
 }
