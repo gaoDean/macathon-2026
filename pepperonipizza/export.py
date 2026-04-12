@@ -72,7 +72,7 @@ def export_model():
     model = YOLOE(model_path)
 
     # Add whatever always-on text classes you want in the exported model.
-    coco_classes = ["pricetag"]
+    coco_classes = ["price", "pricetag", "price tag"]
 
     visual_prompt_dir = "visual_prompts"
     visual_classes: list[str] = []
@@ -101,10 +101,10 @@ def export_model():
     all_classes = []
     all_embeddings = []
 
-    if visual_classes:
-        visual_pe = torch.cat(visual_embeddings, dim=1)  # (1, Nv, D)
-        all_classes.extend(visual_classes)
-        all_embeddings.append(visual_pe)
+    # if visual_classes:
+    #     visual_pe = torch.cat(visual_embeddings, dim=1)  # (1, Nv, D)
+    #     all_classes.extend(visual_classes)
+    #     all_embeddings.append(visual_pe)
 
     if coco_classes:
         text_pe = model.get_text_pe(coco_classes)  # (1, Nt, D)

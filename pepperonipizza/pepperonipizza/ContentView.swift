@@ -8,6 +8,7 @@ struct ContentView: View {
 
     @State private var showResults = false
     @State private var llmInputPreviewImage: UIImage?
+    @State private var latestHit: YOLOESegmentHit?
     @State private var segmentationOverlayImage: UIImage?
     @State private var isPipelineBusy = false
 
@@ -17,12 +18,16 @@ struct ContentView: View {
                 .ignoresSafeArea()
 
             if let overlay = segmentationOverlayImage {
-                Image(uiImage: overlay)
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-                    .opacity(0.45)
-                    .allowsHitTesting(false)
+                GeometryReader { geo in
+                    Image(uiImage: overlay)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                        .ignoresSafeArea()
+                        .opacity(0.45)
+                        .allowsHitTesting(false)
+                }
             }
 
             if showResults {
@@ -59,6 +64,7 @@ struct ContentView: View {
                             withAnimation(.spring(response: 0.3)) {
                                 showResults = false
                                 llmInputPreviewImage = nil
+                                latestHit = nil
                                 vlmManager.streamingText = ""
                                 vlmManager.extractedText = ""
                             }
@@ -66,12 +72,69 @@ struct ContentView: View {
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+
+                VStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Confidence: \(String(format: "%.2f", yoloManager.confidenceThreshold))")
+                            .foregroundColor(.white)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        Slider(value: $yoloManager.confidenceThreshold, in: 0.05...0.95, step: 0.01)
+                            .tint(.green)
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("IoU: \(String(format: "%.2f", yoloManager.iouThreshold))")
+                            .foregroundColor(.white)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        Slider(value: $yoloManager.iouThreshold, in: 0.05...0.95, step: 0.01)
+                            .tint(.orange)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Color.black.opacity(0.55))
+                .cornerRadius(12)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 24)
             }
         }
         .overlay(alignment: .topTrailing) {
             MemoryMonitorView(monitor: memoryMonitor)
                 .padding(.top, 50)
                 .padding(.trailing, 16)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let hit = latestHit {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("MATCH")
+                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .foregroundColor(.green)
+
+                    if let preview = llmInputPreviewImage {
+                        Image(uiImage: preview)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 120, height: 80)
+                            .clipped()
+                            .cornerRadius(8)
+                    }
+
+                    Text(hit.label)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.white)
+                    Text("conf \(String(format: "%.2f", hit.confidence))")
+                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.85))
+                    Text("area \(String(format: "%.1f", hit.areaRatio * 100))%")
+                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.85))
+                }
+                .padding(8)
+                .background(Color.black.opacity(0.65))
+                .cornerRadius(10)
+                .padding(.trailing, 12)
+                .padding(.bottom, 110)
+            }
         }
         .onAppear {
             cameraManager.onFrame = { pixelBuffer in
@@ -106,12 +169,13 @@ struct ContentView: View {
 
     private func handleFrame(_ pixelBuffer: CVPixelBuffer) async {
         guard !isPipelineBusy else { return }
-        guard let analysis = await yoloManager.analyzeFrame(in: pixelBuffer, minAreaRatio: 0.30) else { return }
+        guard let analysis = await yoloManager.analyzeFrame(in: pixelBuffer, minAreaRatio: 0.10) else { return }
 
         segmentationOverlayImage = analysis.overlayImage
 
         guard let hit = analysis.hit else { return }
 
+        latestHit = hit
         print("🎯 [YOLOE] Triggered \(hit.label) conf=\(hit.confidence) area=\(String(format: "%.2f", hit.areaRatio * 100))%")
 
         guard let cropped = YOLOEManager.cropNormalizedRect(from: pixelBuffer, normalizedBox: hit.normalizedBox) else {

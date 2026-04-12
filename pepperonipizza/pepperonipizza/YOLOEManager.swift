@@ -21,6 +21,13 @@ final class YOLOEManager: ObservableObject {
     @Published var isModelLoaded = false
     @Published var isLoading = false
 
+    @Published var confidenceThreshold: Double = 0.20 {
+        didSet { model?.setConfidenceThreshold(confidenceThreshold) }
+    }
+    @Published var iouThreshold: Double = 0.45 {
+        didSet { model?.setIouThreshold(iouThreshold) }
+    }
+
     private var model: YOLO?
     private var isInferencing = false
     private var lastInferenceAt: CFTimeInterval = 0
@@ -83,8 +90,8 @@ final class YOLOEManager: ObservableObject {
         }
 
         model = loaded
-        model?.setConfidenceThreshold(0.20)
-        model?.setIouThreshold(0.45)
+        model?.setConfidenceThreshold(confidenceThreshold)
+        model?.setIouThreshold(iouThreshold)
         model?.setNumItemsThreshold(8)
 
         isModelLoaded = (model != nil)
@@ -111,6 +118,7 @@ final class YOLOEManager: ObservableObject {
         defer { isInferencing = false }
 
         return await Task.detached(priority: .userInitiated) {
+            // Debug mode: keep native camera buffer orientation.
             let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
             let result = model(ciImage)
 
