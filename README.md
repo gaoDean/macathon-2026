@@ -27,5 +27,7 @@ pipeline:
 
 though aesthetics are not what a seeing person would call pleasing, we use full screen colour and extremely large text (we even display the price landscape mode) to maximise visibility for sight poor people.
 
+trust me we tried every ocr out there it dont work for shelf tags cs theres no ".", so u gotta use an llm or a vlm like our compressed qwen3.5 0.8b running on mlx
+
 ## shelfsight
 more experimental, attempts to provide aid in more detailed information like nutritional information etc. unfortunately this does require the use of an external ai endpoint like gemini, though within limits this usage can be free.
