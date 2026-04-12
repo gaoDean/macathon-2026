@@ -1243,7 +1243,7 @@ function toggleHandsfree() {
 function renderList() {
     const c = document.getElementById("shoppingItems");
     c.innerHTML = shoppingList.map((item, i) =>
-        `<div class="shop-item" onclick="removeItem(${i})" role="listitem" aria-label="${item}, tap to remove">${item} <span class="rm">✕</span></div>`
+        `<div class="shop-item" onclick="removeItem(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();removeItem(${i})}" role="button" tabindex="0" aria-label="${item}, press enter to remove">${item} <span class="rm" aria-hidden="true">✕</span></div>`
     ).join("");
     localStorage.setItem("shoppingList", JSON.stringify(shoppingList));
 }
@@ -1291,13 +1291,15 @@ function voiceAddAllergy() { voiceInputTo("allergyInput", "Say your allergy.", (
 // ═══ PROFILE: DIETARY ═══
 function toggleDiet(el) {
     const d = el.dataset.diet; el.classList.toggle("active");
-    if (el.classList.contains("active")) { if (!dietaryProfile.includes(d)) dietaryProfile.push(d); }
+    const isActive = el.classList.contains("active");
+    el.setAttribute("aria-pressed", isActive);
+    if (isActive) { if (!dietaryProfile.includes(d)) dietaryProfile.push(d); }
     else { dietaryProfile = dietaryProfile.filter(x => x !== d); }
     localStorage.setItem("dietaryProfile", JSON.stringify(dietaryProfile));
-    announce(`${d} ${el.classList.contains("active") ? "selected" : "removed"}.`, false);
+    announce(`${d} ${isActive ? "selected" : "removed"}.`, false);
     if (navigator.vibrate) navigator.vibrate(20);
 }
-function restoreDietTags() { document.querySelectorAll(".tag[data-diet]").forEach(el => { if (dietaryProfile.includes(el.dataset.diet)) el.classList.add("active"); }); }
+function restoreDietTags() { document.querySelectorAll(".tag[data-diet]").forEach(el => { const active = dietaryProfile.includes(el.dataset.diet); if (active) el.classList.add("active"); el.setAttribute("aria-pressed", active); }); }
 
 // ═══ PROFILE: BUDGET LIMIT ═══
 function saveBudgetLimit() {
@@ -1633,7 +1635,7 @@ if (userNotes) document.getElementById("notesInput").value = userNotes;
 
 // Welcome
 if (!localStorage.getItem("helpSeen")) { setTimeout(showHelp, 1500); }
-else { setTimeout(() => announce("ShelfSight ready. Point at a shelf, double-tap to capture, then ask me anything. Say 'find skim milk' or 'what's on special'.", true), 1000); }
+else { setTimeout(() => announce("ShelfSight ready. Point at a shelf, double-tap to capture. Say help for all voice commands.", true), 1000); }
 
 // ═══ ACCESSIBILITY: Tap response to stop speaking ═══
 document.getElementById("responseCard").addEventListener("click", (e) => {
@@ -1668,6 +1670,17 @@ document.addEventListener('touchend', (e) => {
         }
     }
 }, { passive: true });
+
+// Arrow key navigation for tabs (WAI-ARIA tabs pattern)
+document.querySelector('.tab-bar').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (e.key === 'ArrowRight' && currentTabIdx < tabs.length - 1) currentTabIdx++;
+        else if (e.key === 'ArrowLeft' && currentTabIdx > 0) currentTabIdx--;
+        switchTab(tabs[currentTabIdx]);
+        document.getElementById('tab' + tabs[currentTabIdx].charAt(0).toUpperCase() + tabs[currentTabIdx].slice(1)).focus();
+    }
+});
 
 // ═══ ACCESSIBILITY: Triple-tap for status ═══
 let tapTimes = [];
