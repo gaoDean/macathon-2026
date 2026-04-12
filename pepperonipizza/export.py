@@ -6,23 +6,62 @@
 # ]
 # ///
 
-import os
 import glob
+import os
+
+from PIL import Image
+import torch
 from ultralytics import YOLOE
+from ultralytics.models.yolo.yoloe.predict import YOLOEVPDetectPredictor, YOLOEVPSegPredictor
 
 MODEL = "yoloe-26m-seg.pt"
+IMGSZ = 640
+
+
+def _read_bbox_or_full_image(img_path: str) -> list[float]:
+    """Read optional bbox from <image>.txt else fallback to full-image bbox."""
+    bbox_path = os.path.splitext(img_path)[0] + ".txt"
+    if os.path.exists(bbox_path):
+        with open(bbox_path, "r") as f:
+            raw = f.read().replace("\n", ",").replace(" ", ",")
+        coords = [float(x) for x in raw.split(",") if x.strip()]
+        if len(coords) != 4:
+            raise ValueError(f"Expected 4 bbox values in {bbox_path}, got {len(coords)}")
+        return coords
+
+    with Image.open(img_path) as im:
+        w, h = im.size
+    return [0.0, 0.0, float(w), float(h)]
+
+
+def _build_visual_pe(model: YOLOE, img_path: str, bbox_xyxy: list[float]) -> torch.Tensor:
+    """Build one class embedding from one reference image + bbox using YOLOE VP predictor."""
+    predictor_cls = YOLOEVPSegPredictor if model.model.task == "segment" else YOLOEVPDetectPredictor
+    predictor = predictor_cls(
+        overrides={
+            "task": model.model.task,
+            "mode": "predict",
+            "save": False,
+            "verbose": False,
+            "batch": 1,
+            "imgsz": IMGSZ,
+        }
+    )
+    predictor.set_prompts({"bboxes": [bbox_xyxy], "cls": [0]})
+    predictor.setup_model(model=model.model, verbose=False)
+    vpe = predictor.get_vpe(img_path)  # expected shape (1, 1, embed_dim)
+
+    if vpe.ndim != 3:
+        raise ValueError(f"Unexpected VPE shape {tuple(vpe.shape)} for {img_path}")
+    if vpe.shape[1] != 1:
+        vpe = vpe.mean(dim=1, keepdim=True)
+    return vpe
+
 
 def export_model():
-    """
-    Export YOLOE model to CoreML format.
-    Supports standard COCO classes and SAVPE (Semantic-Activated Visual Prompt Encoder)
-    for one-shot visual detection.
-    """
-    # Look for the model in the expected location
+    """Export YOLOE model to CoreML format with baked text + visual prompt embeddings."""
     model_path = "pepperonipizza/YOLOE/" + MODEL
-
     if not os.path.exists(model_path):
-        # Try one level up just in case
         model_path = "YOLOE/" + MODEL
         if not os.path.exists(model_path):
             print("Error: yoloe-26[xyz]-seg.pt not found.")
@@ -32,85 +71,58 @@ def export_model():
     print(f"Loading model from {model_path}...")
     model = YOLOE(model_path)
 
-    # --- 1. Define Standard COCO Classes ---
-    # YOLOE is an open-vocabulary model. This expanded list focuses on
-    # items useful for blind/low-vision navigation and daily life.
-    coco_classes = [
-    #     'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
-    #     'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat',
-    #     'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack',
-    #     'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball',
-    #     'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket',
-    #     'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple',
-    #     'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair',
-    #     'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse',
-    #     'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator',
-    #     'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush',
-    #     'door', 'door handle', 'door knob', 'window', 'stairs', 'staircase', 'steps',
-    #     'escalator', 'elevator', 'elevator button', 'light switch', 'wall plug', 'power outlet',
-    #     'trash can', 'garbage bin', 'fire extinguisher', 'fire alarm', 'smoke detector',
-    #     'exit sign', 'restroom sign', 'bathroom sign', 'crosswalk', 'curb', 'sidewalk', 'ramp',
-    #     'cabinet', 'shelf', 'drawer', 'bookshelf', 'rug', 'carpet', 'mirror', 'towel',
-    #     'soap dispenser', 'soap', 'faucet', 'tap', 'kettle', 'coffee maker', 'mug', 'glass',
-    #     'pan', 'pot', 'nightstand', 'dresser', 'lamp', 'air conditioner',
-    #     'fan', 'radiator', 'keys', 'wallet', 'purse', 'credit card', 'eye glasses', 'sunglasses',
-    #     'white cane', 'cane', 'charger', 'charging cable', 'hearing aid',
-    #     'pill bottle', 'medicine bottle', 'toilet paper', 'paper towel', 'tissue box', 'napkin',
-    #     'toothpaste', 'razor', 'shampoo', 'conditioner', 'deodorant', 'hair brush', 'comb',
-    #     'lotion', 'sunscreen', 'trash bag', 'cleaning spray', 'sponge', 'dish soap', 'laundry detergent'
-    ]
+    # Add whatever always-on text classes you want in the exported model.
+    coco_classes = ["pricetag"]
 
-    # --- 2. Process SAVPE Visual Prompts ---
-    # Look for reference images in 'visual_prompts/' directory to bake into the model.
-    # Each image should be named 'classname.jpg' or 'classname.png'.
-    # If a 'classname.txt' exists, it should contain the [x1, y1, x2, y2] bbox.
     visual_prompt_dir = "visual_prompts"
-    visual_classes = []
-    visual_embeddings = []
+    visual_classes: list[str] = []
+    visual_embeddings: list[torch.Tensor] = []
 
     if os.path.exists(visual_prompt_dir):
         print(f"Scanning '{visual_prompt_dir}' for visual prompts...")
-        image_files = glob.glob(os.path.join(visual_prompt_dir, "*.jpg")) + \
-                      glob.glob(os.path.join(visual_prompt_dir, "*.png"))
+        image_files = (
+            glob.glob(os.path.join(visual_prompt_dir, "*.jpg"))
+            + glob.glob(os.path.join(visual_prompt_dir, "*.jpeg"))
+            + glob.glob(os.path.join(visual_prompt_dir, "*.png"))
+            + glob.glob(os.path.join(visual_prompt_dir, "*.webp"))
+        )
 
-        for img_path in image_files:
+        for img_path in sorted(image_files):
             class_name = os.path.splitext(os.path.basename(img_path))[0]
             print(f"  Encoding visual prompt for: {class_name}")
-
-            # Look for optional bbox file
-            bbox_path = os.path.splitext(img_path)[0] + ".txt"
-            bboxes = None
-            if os.path.exists(bbox_path):
-                with open(bbox_path, 'r') as f:
-                    coords = [float(x) for x in f.read().strip().split(',')]
-                    bboxes = [coords] # Expected format is list of lists [[x1, y1, x2, y2]]
-
-            # Extract visual embedding using SAVPE branch
             try:
-                embedding = model.get_visual_pe(img_path, bboxes=bboxes)
+                bbox = _read_bbox_or_full_image(img_path)
+                vpe = _build_visual_pe(model, img_path, bbox)
                 visual_classes.append(class_name)
-                visual_embeddings.append(embedding)
-            except AttributeError:
-                print(f"  Error: This YOLOE version does not support get_visual_pe(). skipping {class_name}")
+                visual_embeddings.append(vpe)
+            except Exception as e:
+                print(f"  Failed for {class_name}: {e}")
 
-    # --- 3. Combine and Set Classes ---
+    all_classes = []
+    all_embeddings = []
+
     if visual_classes:
-        print(f"Baking in {len(visual_classes)} visual prompts and {len(coco_classes)} text classes...")
-        # set_classes accepts list of class names and optional list of visual embeddings
-        # For text classes, we provide None or a zero-vector embedding.
-        all_classes = visual_classes + coco_classes
-        all_embeddings = visual_embeddings + [None] * len(coco_classes)
-        model.set_classes(all_classes, all_embeddings)
-    else:
-        print(f"No visual prompts found. Exporting {len(coco_classes)} standard text classes...")
-        model.set_classes(coco_classes)
+        visual_pe = torch.cat(visual_embeddings, dim=1)  # (1, Nv, D)
+        all_classes.extend(visual_classes)
+        all_embeddings.append(visual_pe)
 
-    # --- 4. Export to CoreML ---
-    print("Exporting to CoreML (imgsz=640)...")
-    # half=True for FP16 quantization to save space/memory on iOS
-    model.export(format='coreml', imgsz=640, half=True)
+    if coco_classes:
+        text_pe = model.get_text_pe(coco_classes)  # (1, Nt, D)
+        all_classes.extend(coco_classes)
+        all_embeddings.append(text_pe)
+
+    if not all_classes:
+        raise RuntimeError("No classes to export. Add text classes or visual prompts.")
+
+    merged_pe = all_embeddings[0] if len(all_embeddings) == 1 else torch.cat(all_embeddings, dim=1)
+    print(f"Setting {len(all_classes)} classes ({len(visual_classes)} visual + {len(coco_classes)} text)...")
+    model.set_classes(all_classes, merged_pe)
+
+    print(f"Exporting to CoreML (imgsz={IMGSZ})...")
+    model.export(format="coreml", imgsz=IMGSZ, half=True)
     print("\n✅ Export complete!")
     print("Your model is ready at: pepperonipizza/YOLOE/" + MODEL.replace(".pt", ".mlpackage"))
+
 
 if __name__ == "__main__":
     export_model()
