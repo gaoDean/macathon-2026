@@ -1319,6 +1319,10 @@ if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
         
         const lower = text.toLowerCase();
         // Voice commands
+        if (lower === "stop" || lower.includes("stop talking") || lower.includes("shut up") || lower.includes("be quiet") || lower.includes("quiet") || lower.includes("silence") || lower.includes("stop speaking")) {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            haptic("tap"); announce("Stopped."); return;
+        }
         if (lower.includes("scan barcode") || lower.includes("scan the barcode") || lower.includes("read barcode")) { scanBarcode(); return; }
         if (lower.includes("scan receipt") || lower.includes("scan my receipt") || lower.includes("read receipt")) { switchTab('list'); document.getElementById('receiptInput').click(); return; }
         if (lower.includes("repeat") || lower.includes("say that again") || lower.includes("say it again") || lower.includes("one more time") || lower.includes("again please")) {
