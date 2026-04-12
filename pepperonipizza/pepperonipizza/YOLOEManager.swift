@@ -11,10 +11,6 @@ struct YOLOESegmentHit {
     let areaRatio: CGFloat
 }
 
-struct YOLOEFrameAnalysis {
-    let overlayImage: UIImage?
-    let hit: YOLOESegmentHit?
-}
 
 @MainActor
 final class YOLOEManager: ObservableObject {
@@ -107,7 +103,7 @@ final class YOLOEManager: ObservableObject {
         print("🧹 [YOLOE] Model unloaded")
     }
 
-    func analyzeFrame(in pixelBuffer: CVPixelBuffer, minAreaRatio: CGFloat) async -> YOLOEFrameAnalysis? {
+    func analyzeFrame(in pixelBuffer: CVPixelBuffer, minAreaRatio: CGFloat) async -> YOLOESegmentHit? {
         guard let model else { return nil }
         guard !isInferencing else { return nil }
 
@@ -118,30 +114,24 @@ final class YOLOEManager: ObservableObject {
         defer { isInferencing = false }
 
         return await Task.detached(priority: .userInitiated) {
-            // Debug mode: keep native camera buffer orientation.
             let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
             let result = model(ciImage)
 
-            let hit: YOLOESegmentHit?
-            if let best = result.boxes.max(by: {
+            guard let best = result.boxes.max(by: {
                 ($0.xywhn.width * $0.xywhn.height) < ($1.xywhn.width * $1.xywhn.height)
-            }) {
-                let area = best.xywhn.width * best.xywhn.height
-                if area >= minAreaRatio {
-                    hit = YOLOESegmentHit(
-                        normalizedBox: best.xywhn,
-                        label: best.cls,
-                        confidence: best.conf,
-                        areaRatio: area
-                    )
-                } else {
-                    hit = nil
-                }
-            } else {
-                hit = nil
+            }) else {
+                return nil
             }
 
-            return YOLOEFrameAnalysis(overlayImage: result.annotatedImage, hit: hit)
+            let area = best.xywhn.width * best.xywhn.height
+            guard area >= minAreaRatio else { return nil }
+
+            return YOLOESegmentHit(
+                normalizedBox: best.xywhn,
+                label: best.cls,
+                confidence: best.conf,
+                areaRatio: area
+            )
         }.value
     }
 
