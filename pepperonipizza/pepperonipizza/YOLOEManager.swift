@@ -21,7 +21,7 @@ final class YOLOEManager: ObservableObject {
     @Published var isModelLoaded = false
     @Published var isLoading = false
 
-    @Published var confidenceThreshold: Double = 0.20 {
+    @Published var confidenceThreshold: Double = 0.30 {
         didSet { model?.setConfidenceThreshold(confidenceThreshold) }
     }
     @Published var iouThreshold: Double = 0.45 {
