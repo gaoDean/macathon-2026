@@ -1,6 +1,5 @@
 import CoreImage
 import Foundation
-import QuartzCore
 import UIKit
 import YOLO
 
@@ -26,8 +25,6 @@ final class YOLOEManager: ObservableObject {
 
     private var model: YOLO?
     private var isInferencing = false
-    private var lastInferenceAt: CFTimeInterval = 0
-    private let minInterval: CFTimeInterval = 0.2 // 5 FPS cap
 
     func loadModel() async {
         guard !isModelLoaded, !isLoading else { return }
@@ -112,9 +109,6 @@ final class YOLOEManager: ObservableObject {
         guard let model else { return nil }
         guard !isInferencing else { return nil }
 
-        let now = CACurrentMediaTime()
-        guard now - lastInferenceAt >= minInterval else { return nil }
-        lastInferenceAt = now
         isInferencing = true
         defer { isInferencing = false }
 

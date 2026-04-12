@@ -1,4 +1,5 @@
 import SwiftUI
+import QuartzCore
 
 struct ContentView: View {
     @StateObject private var cameraManager = CameraManager()
@@ -11,6 +12,10 @@ struct ContentView: View {
     @State private var isReady = false
     @State private var speechPermissionGranted = false
     @State private var didSubmitDuringHold = false
+    @State private var fpsWindowStart: CFTimeInterval = 0
+    @State private var fpsFrameCount: Int = 0
+    @State private var fpsEMA: Double = 0
+    @State private var alignmentEMA: Float = 0
 
     var body: some View {
         ZStack {
@@ -142,12 +147,44 @@ struct ContentView: View {
         )
 
         await MainActor.run {
+            // FPS debug log (YOLO inference loop)
+            let now = CACurrentMediaTime()
+            if fpsWindowStart == 0 { fpsWindowStart = now }
+            fpsFrameCount += 1
+            let dt = now - fpsWindowStart
+            if dt >= 1.0 {
+                let fps = Double(fpsFrameCount) / dt
+                let fpsSmoothed = ema(next: fps, current: &fpsEMA, alpha: 0.30)
+                print(String(format: "📈 [YOLO] Inference FPS: %.1f (ema %.1f)", fps, fpsSmoothed))
+                fpsFrameCount = 0
+                fpsWindowStart = now
+            }
+
             pipelineManager.update(with: hit)
-            if hit == nil {
-                statusText = "Searching for \(pipelineManager.targetLabel)"
+            let alignedSmoothed = ema(next: pipelineManager.guidanceScore, current: &alignmentEMA, alpha: 0.35)
+            if alignedSmoothed > 0.08 {
+                statusText = "\(Int(alignedSmoothed * 100))% aligned"
             } else {
-                statusText = "\(Int(pipelineManager.guidanceScore * 100))% aligned"
+                statusText = "Searching for \(pipelineManager.targetLabel)"
             }
         }
+    }
+
+    private func ema(next: Double, current: inout Double, alpha: Double) -> Double {
+        if current == 0 {
+            current = next
+        } else {
+            current = alpha * next + (1 - alpha) * current
+        }
+        return current
+    }
+
+    private func ema(next: Float, current: inout Float, alpha: Float) -> Float {
+        if current == 0 {
+            current = next
+        } else {
+            current = alpha * next + (1 - alpha) * current
+        }
+        return current
     }
 }

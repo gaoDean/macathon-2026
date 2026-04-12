@@ -15,7 +15,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		E65B964F2F89F84D00188887 /* itemfinder */ = {
+		E65B964F2F89F84D00188887 /* pepperonipizza */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = pepperonipizza;
 			sourceTree = "<group>";
@@ -37,7 +37,7 @@
 		E65B96442F89F84D00188887 = {
 			isa = PBXGroup;
 			children = (
-				E65B964F2F89F84D00188887 /* itemfinder */,
+				E65B964F2F89F84D00188887 /* pepperonipizza */,
 				E65B964E2F89F84D00188887 /* Products */,
 				E65BBEDE2F8B0144004AE7B4 /* Frameworks */,
 			);
@@ -74,7 +74,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				E65B964F2F89F84D00188887 /* itemfinder */,
+				E65B964F2F89F84D00188887 /* pepperonipizza */,
 			);
 			name = itemfinder;
 			packageProductDependencies = (
@@ -99,7 +99,7 @@
 					};
 				};
 			};
-			buildConfigurationList = E65B96482F89F84D00188887 /* Build configuration list for PBXProject "itemfinder" */;
+			buildConfigurationList = E65B96482F89F84D00188887 /* Build configuration list for PBXProject "pepperonipizza" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -330,7 +330,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		E65B96482F89F84D00188887 /* Build configuration list for PBXProject "itemfinder" */ = {
+		E65B96482F89F84D00188887 /* Build configuration list for PBXProject "pepperonipizza" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E65B96562F89F84E00188887 /* Debug */,

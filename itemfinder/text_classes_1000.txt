@@ -1,0 +1,1000 @@
+person
+man
+woman
+child
+boy
+girl
+baby
+elderly person
+face
+hand
+arm
+leg
+foot
+shoe
+sneaker
+boot
+sandal
+slipper
+sock
+jacket
+coat
+hoodie
+sweater
+shirt
+t-shirt
+pants
+jeans
+shorts
+skirt
+dress
+hat
+cap
+beanie
+scarf
+gloves
+backpack
+handbag
+purse
+wallet
+keys
+keychain
+phone
+smartphone
+cell phone
+tablet
+laptop
+headphones
+earbuds
+watch
+smartwatch
+sunglasses
+glasses
+umbrella
+water bottle
+coffee cup
+travel mug
+shopping bag
+tote bag
+plastic bag
+paper bag
+id card
+credit card
+passport
+notebook
+book
+pen
+pencil
+marker
+remote control
+tv remote
+game controller
+camera
+tripod
+power bank
+charger
+charging cable
+usb cable
+mouse
+keyboard
+flashlight
+cane
+white cane
+walking stick
+crutch
+wheelchair
+walker
+hearing aid
+face mask
+sanitizer bottle
+tissues
+medicine bottle
+pill organizer
+first aid kit
+bandage box
+pain relief cream
+thermometer
+blood pressure monitor
+glucose meter
+insulin pen
+eye drops
+inhaler
+door
+door handle
+door frame
+window
+window blind
+curtain
+mirror
+wall clock
+picture frame
+light switch
+electrical outlet
+extension cord
+power strip
+ceiling fan
+lamp
+table lamp
+floor lamp
+desk
+office chair
+chair
+armchair
+sofa
+couch
+coffee table
+side table
+dining table
+dining chair
+stool
+bench
+bookshelf
+cabinet
+drawer
+wardrobe
+closet
+hanger
+bed
+mattress
+pillow
+blanket
+bedsheet
+nightstand
+alarm clock
+laundry basket
+washing machine
+dryer
+detergent bottle
+vacuum cleaner
+broom
+mop
+bucket
+trash can
+recycling bin
+toilet
+toilet paper
+sink
+faucet
+soap dispenser
+toothbrush
+toothpaste
+shampoo bottle
+conditioner bottle
+shower head
+bathtub
+bath mat
+towel
+kitchen sink
+dish rack
+dish soap
+sponge
+paper towel
+refrigerator
+freezer
+microwave
+oven
+stove
+cooktop
+kettle
+toaster
+blender
+air fryer
+rice cooker
+pressure cooker
+coffee maker
+dishwasher
+cutting board
+knife
+fork
+spoon
+plate
+bowl
+cup
+glass
+mug
+pan
+pot
+lid
+measuring cup
+mixing bowl
+food container
+plastic container
+lunch box
+bottle opener
+can opener
+strainer
+colander
+oven mitt
+apron
+fire extinguisher
+smoke detector
+carbon monoxide detector
+thermostat
+router
+modem
+speaker
+television
+tv stand
+blanket basket
+pet bed
+dog bowl
+cat bowl
+cat litter box
+plant pot
+indoor plant
+toolbox
+hammer
+screwdriver
+wrench
+drill
+tape measure
+step ladder
+ladder
+storage box
+shoe rack
+coat rack
+entry mat
+doormat
+apple
+banana
+orange
+grape
+strawberry
+blueberry
+raspberry
+blackberry
+pear
+peach
+plum
+cherry
+kiwi
+mango
+pineapple
+watermelon
+cantaloupe
+lemon
+lime
+avocado
+tomato
+potato
+onion
+garlic
+ginger
+carrot
+broccoli
+cauliflower
+cabbage
+lettuce
+spinach
+kale
+celery
+cucumber
+zucchini
+eggplant
+bell pepper
+chili pepper
+mushroom
+corn
+green beans
+peas
+asparagus
+sweet potato
+beetroot
+radish
+pumpkin
+butternut squash
+herbs
+cilantro
+parsley
+basil
+mint
+rice
+brown rice
+quinoa
+oats
+cereal
+granola
+bread
+bagel
+bun
+tortilla
+pita bread
+pasta
+spaghetti
+noodles
+ramen
+macaroni
+flour
+sugar
+salt
+black pepper
+cooking oil
+olive oil
+vinegar
+soy sauce
+ketchup
+mustard
+mayonnaise
+hot sauce
+salad dressing
+peanut butter
+jam
+honey
+chocolate spread
+chips
+crackers
+cookies
+biscuits
+pretzels
+popcorn
+nuts
+almonds
+cashews
+peanuts
+walnuts
+trail mix
+chocolate bar
+candy
+gum
+ice cream
+yogurt
+cheese
+butter
+milk
+almond milk
+oat milk
+soy milk
+cream
+eggs
+chicken breast
+ground beef
+steak
+pork chop
+bacon
+sausage
+ham
+turkey
+fish fillet
+salmon
+tuna
+shrimp
+tofu
+tempeh
+beans
+black beans
+kidney beans
+chickpeas
+lentils
+soup
+broth
+stock
+frozen vegetables
+frozen pizza
+pizza
+sandwich
+burger
+fries
+salad
+sushi
+dumplings
+tacos
+burrito
+pancake mix
+waffle mix
+cake mix
+cupcake
+donut
+muffin
+croissant
+coffee
+tea
+green tea
+black tea
+juice
+orange juice
+apple juice
+soda
+sparkling water
+energy drink
+sports drink
+water
+baby formula
+baby food
+pet food
+dog food
+cat food
+shopping cart
+basket
+checkout counter
+cash register
+payment terminal
+barcode scanner
+receipt printer
+price tag
+shelf label
+store shelf
+display rack
+end cap display
+aisle sign
+sale sign
+discount sign
+exit sign
+entrance sign
+restroom sign
+elevator sign
+escalator sign
+stairs
+handrail
+automatic door
+revolving door
+security gate
+queue barrier
+floor marker
+wet floor sign
+caution sign
+warning sign
+fire alarm
+sprinkler
+emergency exit
+help desk
+information desk
+customer service desk
+pharmacy counter
+bakery counter
+deli counter
+produce section
+frozen section
+dairy section
+meat section
+seafood counter
+self checkout
+checkout lane
+payment kiosk
+ticket machine
+vending machine
+atm
+water fountain
+bench seating
+public trash bin
+recycling station
+parking meter
+parking ticket machine
+crosswalk sign
+traffic light
+stop sign
+yield sign
+bike lane sign
+bus stop sign
+train platform sign
+platform edge
+elevator button
+doorbell
+intercom
+speaker system
+digital sign
+wayfinding sign
+map board
+stair edge
+curb
+curb ramp
+speed bump
+bollard
+cone
+construction barrier
+fence
+gate
+turnstile
+ticket gate
+platform bench
+platform screen door
+escalator handrail
+elevator door
+elevator panel
+restroom door
+accessible restroom sign
+braille sign
+tactile paving
+guiding block
+pedestrian signal
+crosswalk button
+street name sign
+house number sign
+mailbox
+package locker
+parcel drop box
+security camera
+motion sensor
+glass door
+sliding door
+garage door
+door mat
+entry threshold
+hallway
+corridor
+stairwell
+lobby
+reception desk
+waiting area chair
+clinic counter
+hospital bed
+wheelchair ramp
+automatic gate
+platform pillar
+pillar
+column
+overhead sign
+menu board
+service bell
+puddle
+spill
+broken glass
+sharp object
+knife edge
+hot surface
+open flame
+candle
+space heater
+exposed wire
+loose cable
+extension cord on floor
+clutter
+box on floor
+trip hazard
+low table edge
+open drawer
+cabinet door open
+stairs down
+stairs up
+uneven floor
+slippery floor
+icy patch
+snow pile
+pothole
+curb edge
+drop off edge
+construction hole
+moving vehicle
+bicycle
+motorcycle
+car
+truck
+bus
+train
+tram
+scooter
+forklift
+shopping cart obstruction
+crowd
+queue
+running child
+dog leash
+dog
+cat
+bird
+insect
+bee
+wasp
+spider
+snake
+allergen warning sign
+peanut warning label
+smoke
+steam
+fog
+dim lighting
+dark hallway
+blinding light
+sun glare
+flashing light
+alarm light
+locked door
+blocked exit
+fire door
+emergency equipment
+oxygen tank
+medical cart
+hospital trolley
+tree
+bush
+flower bed
+grass
+park bench
+picnic table
+playground slide
+swing
+seesaw
+sandbox
+fountain
+statue
+street lamp
+street pole
+traffic cone
+road barrier
+guard rail
+bridge
+tunnel
+sidewalk
+road
+bike
+bicycle rack
+motorbike
+taxi
+van
+pickup truck
+delivery truck
+ambulance
+police car
+fire truck
+subway train
+bus stop
+bus shelter
+train station
+airport gate
+airplane
+luggage
+suitcase
+carry-on bag
+backpack on floor
+duffel bag
+shopping mall entrance
+restaurant entrance
+cafe table
+outdoor chair
+patio umbrella
+trash dumpster
+recycling dumpster
+parking lot
+parking space line
+charging station
+fuel pump
+gas station sign
+hotel lobby
+elevator lobby
+escalator
+moving walkway
+ticket counter
+security checkpoint
+metal detector
+xray machine
+boarding gate
+platform edge line
+platform gap
+stroller
+baby stroller
+pet carrier
+service dog
+guide dog harness
+desktop computer
+monitor
+printer
+scanner
+photocopier
+projector
+projector screen
+microphone
+conference phone
+server rack
+network switch
+cctv monitor
+tablet kiosk
+self service kiosk
+touchscreen
+smart display
+smart speaker
+router light
+wireless charger
+battery charger
+usb hub
+hard drive
+memory card
+sim card tray
+calculator
+clock radio
+alarm panel
+door access panel
+rice package
+rice box
+rice can
+rice bottle
+rice jar
+rice bag
+rice carton
+pasta package
+pasta box
+pasta can
+pasta bottle
+pasta jar
+pasta bag
+pasta carton
+cereal package
+cereal box
+cereal can
+cereal bottle
+cereal jar
+cereal bag
+cereal carton
+oats package
+oats box
+oats can
+oats bottle
+oats jar
+oats bag
+oats carton
+flour package
+flour box
+flour can
+flour bottle
+flour jar
+flour bag
+flour carton
+sugar package
+sugar box
+sugar can
+sugar bottle
+sugar jar
+sugar bag
+sugar carton
+salt package
+salt box
+salt can
+salt bottle
+salt jar
+salt bag
+salt carton
+coffee package
+coffee box
+coffee can
+coffee bottle
+coffee jar
+coffee bag
+coffee carton
+tea package
+tea box
+tea can
+tea bottle
+tea jar
+tea bag
+tea carton
+cookies package
+cookies box
+cookies can
+cookies bottle
+cookies jar
+cookies bag
+cookies carton
+crackers package
+crackers box
+crackers can
+crackers bottle
+crackers jar
+crackers bag
+crackers carton
+chips package
+chips box
+chips can
+chips bottle
+chips jar
+chips bag
+chips carton
+nuts package
+nuts box
+nuts can
+nuts bottle
+nuts jar
+nuts bag
+nuts carton
+milk package
+milk box
+milk can
+milk bottle
+milk jar
+milk bag
+milk carton
+juice package
+juice box
+juice can
+juice bottle
+juice jar
+juice bag
+juice carton
+water package
+water box
+water can
+water jar
+water bag
+water carton
+soda package
+soda box
+soda can
+soda bottle
+soda jar
+soda bag
+soda carton
+soup package
+soup box
+soup can
+soup bottle
+soup jar
+soup bag
+soup carton
+beans package
+beans box
+beans can
+beans bottle
+beans jar
+beans bag
+beans carton
+tomato package
+tomato box
+tomato can
+tomato bottle
+tomato jar
+tomato bag
+tomato carton
+tuna package
+tuna box
+tuna can
+tuna bottle
+tuna jar
+tuna bag
+tuna carton
+cat food package
+cat food box
+cat food can
+cat food bottle
+cat food jar
+cat food bag
+cat food carton
+dog food package
+dog food box
+dog food can
+dog food bottle
+dog food jar
+dog food bag
+dog food carton
+detergent package
+detergent box
+detergent can
+detergent jar
+detergent bag
+detergent carton
+dish soap package
+dish soap box
+dish soap can
+dish soap bottle
+dish soap jar
+dish soap bag
+dish soap carton
+shampoo package
+shampoo box
+shampoo can
+shampoo jar
+shampoo bag
+shampoo carton
+toothpaste package
+toothpaste box
+toothpaste can
+toothpaste bottle
+toothpaste jar
+toothpaste bag
+toothpaste carton
+tissues package
+tissues box
+tissues can
+tissues bottle
+tissues jar
+tissues bag
+tissues carton
+toilet paper package
+toilet paper box
+toilet paper can
+toilet paper bottle
+toilet paper jar
+toilet paper bag
+toilet paper carton
+paper towel package
+paper towel box
+paper towel can
+paper towel bottle
+paper towel jar
+paper towel bag
+paper towel carton
+medicine package
+medicine box
+medicine can
+medicine jar
+medicine bag
+medicine carton
+vitamins package
+vitamins box
+vitamins can
+vitamins bottle
+vitamins jar
+vitamins bag
+vitamins carton
+bandage package
+bandage can
+bandage bottle
+bandage jar
+bandage bag
+bandage carton
+kitchen sign
+kitchen entrance
+kitchen door
+bathroom sign
+bathroom entrance
+bathroom door
+bedroom sign
+bedroom entrance
+bedroom door
+living room sign
+living room entrance
+living room door
+hallway sign
+hallway entrance
+hallway door
+entryway sign
+entryway entrance
+entryway door
+garage sign
+garage entrance
+office sign
+office entrance
+office door
+store aisle sign
+store aisle entrance
+store aisle door
+checkout sign
+checkout entrance
+checkout door
+pharmacy sign
+pharmacy entrance
+pharmacy door
+bakery sign
+bakery entrance
+bakery door
+deli sign
+deli entrance
+deli door
+produce sign
+produce entrance
+produce door
+dairy sign
+dairy entrance
+dairy door
+frozen section sign
+frozen section entrance
+frozen section door
+parking lot sign
+parking lot entrance
+parking lot door
+bus stop entrance
+bus stop door
+train platform entrance
+train platform door
+crosswalk entrance
+crosswalk door
+rice cooker lid
+frying pan
+sauce pan
+stock pot
+baking tray
+mixing spoon
+spatula
+tongs
+ladle
+measuring spoon
+food scale
+kitchen timer
+fridge handle
+freezer door
+microwave door
+oven door
+stove knob
+dish sponge
+scrub brush
+cleaning spray
+glass cleaner
+multi surface cleaner
+bleach bottle
+trash bag box

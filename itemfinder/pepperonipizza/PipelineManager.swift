@@ -96,8 +96,9 @@ final class PipelineManager: ObservableObject {
             directionText = dy > 0 ? "Move down" : "Move up"
         }
 
-        let intensity = min(1, score)
-        let sharpness = min(1, max(0.1, centering))
+        // Boost top-end haptics so "very close and centered" feels much stronger.
+        let intensity = min(1.0, max(0.12, pow(score, 0.72)))
+        let sharpness = min(1.0, max(0.25, pow(centering, 0.85)))
         hapticManager.updateHaptic(intensity: intensity, sharpness: sharpness)
     }
 }

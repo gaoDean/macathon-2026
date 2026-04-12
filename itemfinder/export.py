@@ -7,11 +7,32 @@
 # ///
 
 import os
+from pathlib import Path
 
 from ultralytics import YOLOE
 
 MODEL = "yoloe-26m-seg.pt"
 IMGSZ = 640
+CLASS_FILE = Path("text_classes_1000.txt")
+
+
+def load_text_classes(path: Path) -> list[str]:
+    if not path.exists():
+        raise FileNotFoundError(f"Class file not found: {path}")
+
+    classes: list[str] = []
+    seen = set()
+    for raw in path.read_text().splitlines():
+        c = raw.strip().lower()
+        if not c or c.startswith("#"):
+            continue
+        if c not in seen:
+            seen.add(c)
+            classes.append(c)
+
+    if len(classes) != 1000:
+        raise ValueError(f"Expected 1000 unique classes in {path}, got {len(classes)}")
+    return classes
 
 
 def export_model():
@@ -27,11 +48,7 @@ def export_model():
     print(f"Loading model from {model_path}...")
     model = YOLOE(model_path)
 
-    # Add whatever always-on text classes you want in the exported model.
-    text_classes = ["price", "pricetag", "price tag"]
-
-    if not text_classes:
-        raise RuntimeError("No text classes provided.")
+    text_classes = load_text_classes(CLASS_FILE)
 
     text_pe = model.get_text_pe(text_classes)  # (1, Nt, D)
     print(f"Setting {len(text_classes)} text classes...")
